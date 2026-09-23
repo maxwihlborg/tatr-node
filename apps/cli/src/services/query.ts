@@ -1,7 +1,7 @@
 import { Data, Effect, Option, Order, Predicate } from "effect";
 import type { NonEmptyArray, NonEmptyReadonlyArray } from "effect/Array";
 import { dual } from "effect/Function";
-import { unreachable } from "../lib/functions.js";
+import { isSubsequence, unreachable } from "../lib/functions.js";
 import * as P from "../lib/parser.js";
 import type { Task } from "../schema.js";
 import * as Expr from "./expr.js";
@@ -91,7 +91,10 @@ const exprParser: P.Parser<Expr.Expr> = P.buildExpressionParser(
       P.mapToken(P.literal("priority", "prio"), (_, i) => Expr.Expr.Prio({ i })),
       P.mapToken(P.int, (value, i) => Expr.Expr.Int({ value, i })),
       P.mapToken(P.regex(/[.:][a-z0-9_-]+/), (tag, i) =>
-        Expr.Expr.Tag({ tag: tag[0].slice(1), i }),
+        Expr.Expr.Tag({ tag: tag[0].slice(1), fuzzy: false, i }),
+      ),
+      P.mapToken(P.regex(/@[a-z0-9_-]+/), (tag, i) =>
+        Expr.Expr.Tag({ tag: tag[0].slice(1), fuzzy: true, i }),
       ),
     ]),
 );
@@ -214,6 +217,13 @@ function interpret(root: Expr.Expr): Effect.Effect<NonEmptyReadonlyArray<Expr.Op
   return Effect.flatMap(Expr.expectKind(root, Expr.Kind.Bool), (a) => step2([], a));
 }
 
+export const matchTag: {
+  (tag: string, op: Extract<Expr.Op, { _tag: "Tag" }>): boolean;
+  (op: Extract<Expr.Op, { _tag: "Tag" }>): (tag: string) => boolean;
+} = dual(2, (tag: string, op: Extract<Expr.Op, { _tag: "Tag" }>): boolean =>
+  op.fuzzy ? isSubsequence(op.tag, tag) : tag === op.tag,
+);
+
 export const filter: {
   (self: Task, ops: NonEmptyReadonlyArray<Expr.Op>): boolean;
   (ops: NonEmptyReadonlyArray<Expr.Op>): (self: Task) => boolean;
@@ -234,7 +244,7 @@ export const filter: {
         break;
       }
       case "Tag": {
-        stack.push(self.info.tags.includes(op.tag) ? 1 : 0);
+        stack.push(self.info.tags.some(matchTag(op)) ? 1 : 0);
         break;
       }
       case "Closed": {

@@ -32,9 +32,6 @@
     "dist"
   ],
   "type": "module",
-  "engines": {
-    "node": ">=22"
-  },
   "publishConfig": {
     "access": "public"
   },
@@ -62,5 +59,8 @@
     "vscode-languageserver-textdocument": "catalog:lsp",
     "vscode-languageserver-types": "catalog:lsp",
     "yaml": "catalog:cli"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

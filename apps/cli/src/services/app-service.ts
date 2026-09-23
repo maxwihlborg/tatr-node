@@ -187,7 +187,7 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
 
     function extractFrontMatter<E, R>(lines: Stream.Stream<string, E, R>) {
       return lines.pipe(
-        Stream.scanEffect(State.Opening(), (acc: State, line) => {
+        Stream.scanEffect(() => State.Opening(), (acc: State, line) => {
           return State.$match(acc, {
             Opening: () => {
               if (line !== "---") {

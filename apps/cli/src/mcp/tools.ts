@@ -119,7 +119,7 @@ class ListTasksParams extends Schema.Opaque<ListTasksParams>()(
       }
 
       for (const tag of params.tags ?? []) {
-        clauses.push([Expr.Op.Tag({ tag: tag.trim().toLowerCase() })]);
+        clauses.push([Expr.Op.Tag({ tag: tag.trim().toLowerCase(), fuzzy: false })]);
       }
 
       return Option.liftPredicate(

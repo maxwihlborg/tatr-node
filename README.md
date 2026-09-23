@@ -84,6 +84,7 @@ A query is a boolean expression over a task's tags and priority.
 |                    |                                                                                  |
 | ------------------ | -------------------------------------------------------------------------------- |
 | `.tag`, `:tag`     | true when the task carries that tag                                              |
+| `@tag`             | the same, loosely: true when a tag contains those characters in order            |
 | `priority`, `prio` | the task's priority, an integer                                                  |
 | comparison         | `lt` `gt` `lte` `gte` `eq` (`is`) `neq` (`isnt`), or `<` `>` `<=` `>=` `==` `!=` |
 | negation           | `not`, `!`                                                                       |
@@ -96,6 +97,13 @@ Either column spells the same query: `not .done and priority gt 50` is
 means something to a shell, so an unquoted query would be eaten before tatr saw
 it — the fzf picker and neovim's `:Tatr` have no shell in the way, and the
 symbols are the shorter option there.
+
+`@tag` is for typing rather than for writing down: `@plat` finds `platform`
+before you have finished the word, which is what the picker wants as it re-runs
+the query on every keystroke. It matches the way fzf does, so `@pfm` finds it
+too, and it is true when *any* tag matches — `@foo` is `.foo or .foobar` when
+both exist, where `.foo` is only ever `foo`. `@` is the one sigil here a shell
+leaves alone, so `tatr ls @plat` needs no quoting.
 
 Comparisons bind tightest, then `not`, then `and`, then `or`, so
 `not .done and priority gt 50` reads as `(not .done) and (priority gt 50)`.

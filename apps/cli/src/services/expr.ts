@@ -14,7 +14,7 @@ export type IntExpr = Data.TaggedEnum<{
 
 export type BoolExpr = Data.TaggedEnum<{
   Not: { expr: Expr; i: number };
-  Tag: { tag: string; i: number };
+  Tag: { tag: string; fuzzy: boolean; i: number };
   And: { lhs: Expr; rhs: Expr; i: number };
   Or: { lhs: Expr; rhs: Expr; i: number };
   LessThan: { lhs: Expr; rhs: Expr; i: number };
@@ -57,7 +57,7 @@ export type Op = Data.TaggedEnum<{
   Prio: {};
   Int: { value: number };
   Bool: { value: boolean };
-  Tag: { tag: string };
+  Tag: { tag: string; fuzzy: boolean };
   Closed: {};
   Not: {};
   Comp: { op: CompOp };

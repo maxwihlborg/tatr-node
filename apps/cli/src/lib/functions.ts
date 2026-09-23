@@ -5,6 +5,17 @@ export function unreachable(_: never): never {
   return _;
 }
 
+/** fzf's rule: every character of `needle`, in order, somewhere in `haystack`. */
+export function isSubsequence(needle: string, haystack: string) {
+  let i = 0;
+  for (let j = 0; i < needle.length && j < haystack.length; j += 1) {
+    if (needle[i] === haystack[j]) {
+      i += 1;
+    }
+  }
+  return i === needle.length;
+}
+
 export const mapUpsert: {
   <K, V>(key: NoInfer<K>, fn: (key: NoInfer<K>) => NoInfer<V>): (self: Map<K, V>) => V;
   <K, V>(self: Map<K, V>, key: NoInfer<K>, fn: (key: NoInfer<K>) => NoInfer<V>): V;
