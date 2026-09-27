@@ -36,6 +36,7 @@ export class Editor extends Context.Service<Editor>()("@tatr/cli/Editor", {
         ChildProcess.make(`${editor.value} ${shellQuote(file)}`, {
           shell: true,
           // An editor owns the terminal for as long as it runs
+          detached: false,
           stdin: "inherit",
           stdout: "inherit",
           stderr: "inherit",
