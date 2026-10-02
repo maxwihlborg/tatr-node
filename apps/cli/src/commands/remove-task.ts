@@ -21,7 +21,7 @@ export const removeTask = pipe(
       const fs = yield* FileSystem.FileSystem;
 
       const context = yield* config.getContext;
-      const resolved = yield* app.resolveTaskIn(context.taskDir, id);
+      const resolved = yield* app.askTaskIn(context.taskDir, id);
 
       const task = yield* app.readTask(context.taskDir, resolved.file);
 

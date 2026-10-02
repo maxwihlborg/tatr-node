@@ -15,6 +15,7 @@ import {
 } from "effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import { Prompt } from "effect/unstable/cli";
 import { matchingIds } from "../lib/abbrev.js";
 import { normalizeCrock32 } from "../lib/schema.js";
 import { idAt } from "../lib/marker.js";
@@ -22,6 +23,7 @@ import { TaskInfo, type Task, TaskWithBody } from "../schema.js";
 import { ConfigService, type TatrContext } from "./config-service.js";
 import { Formatter } from "./formatter.js";
 import { FileUtils } from "./file-utils.js";
+import type { QuitError } from "effect/Terminal";
 
 export class TaskAlreadyExistError extends Data.TaggedError("TaskAlreadyExistError")<{
   readonly id: string;
@@ -29,7 +31,7 @@ export class TaskAlreadyExistError extends Data.TaggedError("TaskAlreadyExistErr
 
 export class TaskIdError extends Data.TaggedError("TaskIdError")<{
   readonly id: string;
-  readonly candidates: ReadonlyArray<{ id: string; title: string }>;
+  readonly candidates: ReadonlyArray<{ id: string; file: string; title: string }>;
 }> {
   override get message() {
     if (this.candidates.length === 0) {
@@ -168,11 +170,47 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
         candidates: yield* Effect.forEach(matches, (id) =>
           Effect.map(readTask(taskDir, config.taskFilePathIn(taskDir, id)), (task) => ({
             id,
+            file: task.file,
             title: task.info.title,
           })),
         ),
       });
     });
+
+    /**
+     * `resolveTaskIn` for a person at the keyboard: several matches are a
+     * question, not a failure. Piped stdin still gets the listing, since
+     * nothing there can answer.
+     */
+    function askTaskIn(taskDir: string, input: string) {
+      return resolveTaskIn(taskDir, input).pipe(
+        Effect.catchTag(
+          "TaskIdError",
+          (
+            err,
+          ): Effect.Effect<
+            { id: string; file: string; title: string },
+            TaskIdError | QuitError,
+            FileSystem.FileSystem | Prompt.Environment
+          > => {
+            if (err.candidates.length === 0 || !process.stdin.isTTY) {
+              return Effect.fail(err);
+            }
+
+            return Prompt.run(
+              Prompt.Select({
+                message: `${input} names more than one task, which was meant?`,
+                choices: err.candidates.map((n) => ({
+                  description: n.id,
+                  title: n.title,
+                  value: n,
+                })),
+              }),
+            );
+          },
+        ),
+      );
+    }
 
     type State = Data.TaggedEnum<{
       Opening: {};
@@ -187,27 +225,30 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
 
     function extractFrontMatter<E, R>(lines: Stream.Stream<string, E, R>) {
       return lines.pipe(
-        Stream.scanEffect(() => State.Opening(), (acc: State, line) => {
-          return State.$match(acc, {
-            Opening: () => {
-              if (line !== "---") {
-                return Effect.fail(new Cause.NoSuchElementError());
-              }
-              return Effect.succeed(State.Inside({ lines: [] }));
-            },
-            Inside: (s) => {
-              if (line !== "---") {
-                return Effect.succeed(
-                  Struct.evolve(s, {
-                    lines: (ls) => ls.concat(line),
-                  }),
-                );
-              }
-              return Effect.succeed(State.Done({ matter: s.lines.join("\n") }));
-            },
-            Done: () => Effect.die("unreachable"),
-          });
-        }),
+        Stream.scanEffect(
+          () => State.Opening(),
+          (acc: State, line) => {
+            return State.$match(acc, {
+              Opening: () => {
+                if (line !== "---") {
+                  return Effect.fail(new Cause.NoSuchElementError());
+                }
+                return Effect.succeed(State.Inside({ lines: [] }));
+              },
+              Inside: (s) => {
+                if (line !== "---") {
+                  return Effect.succeed(
+                    Struct.evolve(s, {
+                      lines: (ls) => ls.concat(line),
+                    }),
+                  );
+                }
+                return Effect.succeed(State.Done({ matter: s.lines.join("\n") }));
+              },
+              Done: () => Effect.die("unreachable"),
+            });
+          },
+        ),
         Stream.filter(State.$is("Done")),
         Stream.runHead,
         Effect.flatMap(Effect.fromOption),
@@ -439,6 +480,7 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
     }
 
     return {
+      askTaskIn,
       formatTask,
       listFileInfoIn,
       listFilesIn,

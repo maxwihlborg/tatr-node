@@ -23,7 +23,7 @@ export const showTask = pipe(
       const printer = yield* Printer;
 
       const context = yield* config.getContext;
-      const { file: filePath } = yield* app.resolveTaskIn(context.taskDir, id);
+      const { file: filePath } = yield* app.askTaskIn(context.taskDir, id);
 
       // Before the parse: where a task lives is answerable even when what it
       // holds is not, and that is the answer an editor jumping to it wants.

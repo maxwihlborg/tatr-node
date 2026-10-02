@@ -21,7 +21,7 @@ export const openTask = pipe(
       const editor = yield* Editor;
 
       const context = yield* config.getContext;
-      const resolved = yield* app.resolveTaskIn(context.taskDir, id);
+      const resolved = yield* app.askTaskIn(context.taskDir, id);
 
       yield* editor.open(resolved.file);
     }),

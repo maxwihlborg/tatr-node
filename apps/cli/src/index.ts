@@ -61,6 +61,10 @@ const main = pipe(
       case "TaskError": {
         return abort(`Could not read ${err.file}`);
       }
+      // A prompt dismissed with ctrl-c: nothing to say, nothing was done
+      case "QuitError": {
+        return abort("");
+      }
     }
 
     return Effect.die(err);

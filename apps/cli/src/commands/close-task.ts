@@ -20,7 +20,7 @@ export const closeTask = pipe(
       const app = yield* AppService;
 
       const context = yield* config.getContext;
-      const resolved = yield* app.resolveTaskIn(context.taskDir, id);
+      const resolved = yield* app.askTaskIn(context.taskDir, id);
       const filePath = resolved.file;
 
       const task = yield* app.parseFullTask(filePath);
