@@ -59,7 +59,16 @@ function spanAt(body: string, anchor: string, from: number) {
   return i;
 }
 
-/** Every place the anchor sits, left to right and never overlapping. */
+function isBlank(char: string | undefined) {
+  return char === " " || char === "\t";
+}
+
+/**
+ * Every place the anchor sits, left to right and never overlapping. Whitespace
+ * the anchor spells at an edge claims the body's own whitespace there, up to
+ * the line boundary, so text spliced in with the same indentation or newline
+ * replaces the body's rather than landing beside it.
+ */
 export function spansOf(body: string, anchor: string): ReadonlyArray<Span> {
   const needle = anchor.trim();
   const spans: Array<Span> = [];
@@ -68,12 +77,28 @@ export function spansOf(body: string, anchor: string): ReadonlyArray<Span> {
     return spans;
   }
 
+  const leading = isSpace(anchor[0]);
+  const trailing = isSpace(anchor[anchor.length - 1]);
+  let floor = 0;
+
   for (let start = 0; start < body.length; start++) {
     const end = spanAt(body, needle, start);
 
     if (end >= 0) {
-      spans.push({ start, end });
-      start = end - 1;
+      let left = start;
+      let right = end;
+
+      if (leading) {
+        while (left > floor && isBlank(body[left - 1])) left--;
+      }
+      if (trailing) {
+        while (right < body.length && isBlank(body[right])) right++;
+        if (body[right] === "\n") right++;
+      }
+
+      spans.push({ start: left, end: right });
+      floor = right;
+      start = right - 1;
     }
   }
 

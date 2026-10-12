@@ -201,8 +201,10 @@ const Anchor = (what: string) =>
   Schema.String.check(Schema.isMinLength(1)).annotate({
     description:
       `${what} Whitespace is elastic, so a run of it matches a run of any length and ` +
-      "an anchor carries across the line the formatter wrapped it at. Must match the " +
-      "current body exactly once.",
+      "an anchor carries across the line the formatter wrapped it at. Leading and " +
+      "trailing whitespace is honoured up to the line boundary: '  - b' takes the " +
+      "line's indentation and '- b\\n' its newline. Must match the current body " +
+      "exactly once.",
   });
 
 const Patch = Schema.Union([

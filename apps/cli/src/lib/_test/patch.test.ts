@@ -93,6 +93,45 @@ describe("applyPatch", () => {
     );
   });
 
+  describe("an anchor's edge whitespace", () => {
+    const LIST = "- a\n  - b\n  - c\n- d";
+
+    it("takes the indentation it spells", () => {
+      expect(run(LIST, { op: "replace", old_string: "  - b", new_string: "  - B" })).toBe(
+        "- a\n  - B\n  - c\n- d",
+      );
+    });
+
+    it("leaves the closing anchor's indentation outside a range", () => {
+      expect(
+        run(LIST, { op: "replace_range", from: "  - b", to: "  - c", new_string: "  - x\n" }),
+      ).toBe("- a\n  - x\n  - c\n- d");
+    });
+
+    it("inserts before an indented anchor at its line start", () => {
+      expect(run(LIST, { op: "insert_before", anchor: "  - c", text: "  - new\n" })).toBe(
+        "- a\n  - b\n  - new\n  - c\n- d",
+      );
+    });
+
+    it("takes the newline it spells", () => {
+      expect(run(LIST, { op: "replace", old_string: "  - b\n", new_string: "  - B\n" })).toBe(
+        "- a\n  - B\n  - c\n- d",
+      );
+    });
+
+    it("still carries across a wrapped line", () => {
+      expect(spansOf(WRAPPED, "  what made positions\nunusable  ")).toHaveLength(1);
+    });
+
+    it("stops at text in the middle of a line", () => {
+      const span = spansOf("x  - b", "  - b")[0]!;
+
+      expect("x  - b".slice(span.start, span.end)).toBe("  - b");
+      expect(run("x\t- b", { op: "replace", old_string: " - b", new_string: "!" })).toBe("x!");
+    });
+  });
+
   it("aborts the whole patch when one op fails", () => {
     expect(
       run(
