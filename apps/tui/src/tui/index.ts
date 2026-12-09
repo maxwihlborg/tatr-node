@@ -16,7 +16,12 @@ const TuiLayer = LoadPreview.layer.pipe(
 
 export const run = Effect.gen(function* () {
   const tatr = yield* TatrService;
+  const config = yield* tatr.config;
   const segments = yield* tatr.segments;
 
-  yield* OpenTuiHost.run(TaskBrowser, { segments, width: process.stdout.columns || 80 });
+  yield* OpenTuiHost.run(TaskBrowser, {
+    segments,
+    preview: config.preview,
+    width: process.stdout.columns || 80,
+  });
 }).pipe(Effect.provide(TuiLayer));

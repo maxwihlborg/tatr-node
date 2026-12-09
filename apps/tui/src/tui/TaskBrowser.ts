@@ -4,6 +4,7 @@ import { Segments, TaskDetail, type TaskInfo } from "@tatr-node/contract";
 import { Effect, Option, Schema } from "effect";
 import { Command, Component, Renderer, UiSchema } from "effect/ui";
 
+import { PreviewPlacement } from "../schema.ts";
 import { TatrService } from "../services/index.ts";
 import { registerCodeStyles, theme } from "./theme.ts";
 
@@ -24,6 +25,7 @@ const TaskBrowserMessage = UiSchema.TaggedEnum({
   PressedOpen: {},
   PressedBack: {},
   Resized: { width: Schema.Number },
+  Placed: { at: PreviewPlacement },
   ScrolledPreview: { by: Schema.Number },
   RequestedQuit: {},
   LoadedPreview: { detail: TaskDetail },
@@ -99,6 +101,7 @@ export const TaskBrowser = OpenTui.component({
   name: "TaskBrowser",
   props: Schema.Struct({
     segments: Segments,
+    preview: PreviewPlacement,
     width: Schema.Number,
   }),
   model: Schema.Struct({
@@ -106,6 +109,9 @@ export const TaskBrowser = OpenTui.component({
     selectedId: Schema.NullOr(Schema.String),
     // Only used below the breakpoint, where the preview takes the whole screen.
     screen: Schema.Literals(["list", "preview"]),
+    // Where the preview sits from the breakpoint up; hidden falls back to
+    // the narrow layout, where `enter` still opens it.
+    placement: Schema.Literals(["right", "bottom", "hidden"]),
     width: Schema.Number,
     preview: Schema.NullOr(TaskDetail),
     previewError: Schema.NullOr(Schema.String),
@@ -117,6 +123,7 @@ export const TaskBrowser = OpenTui.component({
     const next = $.set({
       selectedId,
       screen: "list",
+      placement: $.props.preview,
       width: $.props.width,
       preview: null,
       previewError: null,
@@ -137,12 +144,17 @@ export const TaskBrowser = OpenTui.component({
           );
     },
     PressedOpen: ($) =>
-      $.model.selectedId === null || isSplit($.model.width)
+      $.model.selectedId === null || isSplit($.model.width, $.model.placement)
         ? $.model
         : $.evolve({ screen: "preview" as const }),
     // Back on the list the selected row is rendered again, so reveal it.
     PressedBack: ($) => $.evolve({ screen: "list" as const }).run(Reveal.make()),
     Resized: ($, { width }) => $.evolve({ width }).run(Reveal.make()),
+    // Asking for the placement it already has hides the preview.
+    Placed: ($, { at }) =>
+      $.evolve({ placement: $.model.placement === at ? ("hidden" as const) : at }).run(
+        Reveal.make(),
+      ),
     // A no-op while the preview is not on screen, as the ref then names nothing.
     ScrolledPreview: ($, { by }) =>
       $.run(OpenTuiCommand.scrollBy(Preview, { x: 0, y: by }, () => Component.noop)),
@@ -171,17 +183,20 @@ export const TaskBrowser = OpenTui.component({
       { key: "l", message: TaskBrowserMessage.PressedOpen() },
       { key: "escape", message: TaskBrowserMessage.PressedBack() },
       { key: "h", message: TaskBrowserMessage.PressedBack() },
+      { key: "p", shift: false, message: TaskBrowserMessage.Placed({ at: "right" }) },
+      { key: "p", shift: true, message: TaskBrowserMessage.Placed({ at: "bottom" }) },
       { key: "q", message: TaskBrowserMessage.RequestedQuit() },
     ]),
   ],
   view: (h, model) => {
     const { tasks, unique, segments } = h.props.segments;
-    const split = isSplit(model.width);
+    const split = isSplit(model.width, model.placement);
+    const below = split && model.placement === "bottom";
     const showList = split || model.screen === "list";
     const showPreview = split || model.screen === "preview";
     // Columns the list pane gets, and what is left inside its border and the
     // selection marker.
-    const listWidth = split ? Math.floor(model.width * listShare) : model.width;
+    const listWidth = split && !below ? Math.floor(model.width * listShare) : model.width;
     const rowWidth = listWidth - 3;
 
     const idText = (id: string, isSelected: boolean) => {
@@ -253,7 +268,7 @@ export const TaskBrowser = OpenTui.component({
         border: true,
         borderStyle: "rounded",
         borderColor: split || model.screen === "list" ? theme.borderFocused : theme.border,
-        ...(split ? { width: listWidth } : { flexGrow: 1 }),
+        ...(split && !below ? { width: listWidth } : fill),
       })
       .title(" Tasks ")
       .children(
@@ -296,7 +311,7 @@ export const TaskBrowser = OpenTui.component({
         border: true,
         borderStyle: "rounded",
         borderColor: !split && model.screen === "preview" ? theme.borderFocused : theme.border,
-        flexGrow: 1,
+        ...fill,
       })
       .title(model.selectedId === null ? " Preview " : ` ${model.selectedId} `)
       .children(
@@ -332,6 +347,7 @@ export const TaskBrowser = OpenTui.component({
         ...keyHint("[/]", "segment"),
         ...keyHint("g/G", "top/bottom"),
         ...keyHint("J/K", "scroll preview"),
+        ...keyHint("p/P", "preview right/bottom"),
         ...(split
           ? []
           : model.screen === "list"
@@ -352,14 +368,20 @@ export const TaskBrowser = OpenTui.component({
       .children(
         header,
         h.box
-          .style({ flexDirection: "row", flexGrow: 1 })
+          .style({ flexDirection: below ? "column" : "row", ...fill })
           .children(showList ? listPane : null, showPreview ? previewPane : null),
         footer,
       );
   },
 });
 
-const isSplit = (width: number) => width >= splitBreakpoint;
+/** Takes an even share of what its parent has, whatever its content measures.
+ * Yoga neither shrinks items nor lets them below their content by default, so
+ * a long list would otherwise push the preview over the footer. */
+const fill = { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0 } as const;
+
+const isSplit = (width: number, placement: "right" | "bottom" | "hidden") =>
+  width >= splitBreakpoint && placement !== "hidden";
 
 const metaLine = (info: TaskInfo) =>
   [

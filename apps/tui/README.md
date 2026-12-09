@@ -60,12 +60,16 @@ part that names the task highlighted.
 | `g` / `G`     | First and last task                 |
 | `[` / `]`     | Previous and next segment           |
 | `J` / `K`     | Scroll the preview                  |
+| `p` / `P`     | Preview on the right, at the bottom |
 | `enter` / `l` | Open the preview, below 100 columns |
 | `esc` / `h`   | Back to the list                    |
 | `q`           | Quit                                |
 
-From 100 columns up the preview sits beside the list; below that it takes the
-whole screen.
+From 100 columns up the preview sits beside the list, on the right or below it,
+or starts hidden, as `preview: right | bottom | hidden` in the `tui` section
+says (right when left out). `p` and `P` move it, and pressing the one it is
+already at hides it. Below 100 columns, or with the preview hidden, it takes the
+whole screen instead.
 
 ## License
 
