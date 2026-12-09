@@ -1,5 +1,15 @@
 # tatr-node
 
+## 1.9.0
+
+### Minor Changes
+
+- `tatr rpc` gains what the tui needs to write tasks: `CreateFromText` creates a
+  task from front matter and body written out in full, `Locate` answers with a
+  task's file without reading it, so a broken one can still be opened, `Remove`
+  deletes tasks all or none, and `Update` takes `closed`, which is how a task is
+  reopened.
+
 ## 1.8.1
 
 No changes in this release.
