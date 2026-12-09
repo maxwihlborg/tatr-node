@@ -9,8 +9,6 @@ autoTags:
   plugin: nvim
 tui:
   segments:
-    - name: Review
-      match: .review
     - name: In Progress
       match: .active
     - name: Todo

@@ -1,10 +1,11 @@
 import { OpenTui, OpenTuiCommand, OpenTuiSubscription } from "@effect/ui-opentui";
+import { getTreeSitterClient } from "@opentui/core";
 import { Segments, TaskDetail, type TaskInfo } from "@tatr-node/contract";
 import { Effect, Option, Schema } from "effect";
 import { Command, Component, Renderer, UiSchema } from "effect/ui";
 
 import { TatrService } from "../services/index.ts";
-import { theme } from "./theme.ts";
+import { registerCodeStyles, theme } from "./theme.ts";
 
 // At or above this many columns the preview sits to the right of the list.
 const splitBreakpoint = 100;
@@ -31,6 +32,7 @@ const TaskBrowserMessage = UiSchema.TaggedEnum({
 
 const Viewport = OpenTui.ref("TaskBrowser.viewport", "scrollbox");
 const Preview = OpenTui.ref("TaskBrowser.preview", "scrollbox");
+const PreviewMarkdown = OpenTui.ref("TaskBrowser.previewMarkdown", "markdown");
 
 // Lines a shift+j/k moves the preview by.
 const previewStep = 3;
@@ -39,6 +41,20 @@ const Selected = OpenTui.ref("TaskBrowser.selected", "box");
 /** Keeps the selected row `scrollMargin` rows inside the list, after the render
  * that moved it has committed. OpenTUI does the arithmetic, and again once the
  * next layout lands. */
+/** Colours code in the preview, once the markdown it lives in has rendered. */
+const StyleCode = Command.make("TaskBrowser/StyleCode", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const markdown = yield* refs.lookup(PreviewMarkdown);
+
+    if (Option.isSome(markdown)) {
+      registerCodeStyles(markdown.value.syntaxStyle);
+    }
+
+    return Component.noop;
+  }),
+);
+
 const Reveal = Command.make("TaskBrowser/Reveal", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
@@ -133,7 +149,7 @@ export const TaskBrowser = OpenTui.component({
     RequestedQuit: ($) => $.run(OpenTuiCommand.quit()),
     LoadedPreview: ($, { detail }) =>
       detail.id === $.model.selectedId
-        ? $.evolve({ preview: detail, previewError: null })
+        ? $.evolve({ preview: detail, previewError: null }).run(StyleCode.make())
         : $.model,
     PreviewFailed: ($, { id, message }) =>
       id === $.model.selectedId ? $.evolve({ preview: null, previewError: message }) : $.model,
@@ -264,7 +280,13 @@ export const TaskBrowser = OpenTui.component({
       h.text.style({ fg: theme.muted, marginBottom: 1 }).children(metaLine(detail.info)),
       detail.body.trim() === ""
         ? h.text.style({ fg: theme.muted }).children(h.i("No description"))
-        : h.markdown.style({ content: detail.body, conceal: true }),
+        : h.markdown.ref(PreviewMarkdown).style({
+            content: detail.body,
+            conceal: true,
+            // Without a client fenced code is never highlighted. OpenTUI ships the
+            // grammars for javascript, typescript, tsx, markdown and zig.
+            treeSitterClient: getTreeSitterClient(),
+          }),
     ];
 
     const previewPane = h.box

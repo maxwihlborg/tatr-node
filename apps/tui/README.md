@@ -1,0 +1,73 @@
+# tatr-tui
+
+A terminal ui for [tatr](https://github.com/maxwihlborg/tatr-node), the task
+tracker that reads its tasks from markdown files.
+
+<img src="./tui.gif" alt="tatr-tui browsing the tasks of this repo" width="860">
+
+```
+pnpm add -g tatr-node @tatr-node/tui
+tatr-tui
+```
+
+It needs node 26 or newer, for the FFI that OpenTUI's renderer loads, and the
+`tatr` cli on `$PATH`: the tui holds no task logic of its own.
+
+## How it works
+
+`tatr-tui` starts `tatr rpc` where it was run and talks to it over stdio, so the
+cli stays the only thing that reads task files or knows the query language. The
+first call is a handshake, and a cli speaking a contract the tui does not
+understand is refused with both versions named rather than failing halfway
+through. `--dir` (or `-C`) starts it somewhere else:
+
+```
+tatr-tui -C ~/code/other-repo
+tatr-tui handshake            # what the cli on $PATH answers with
+```
+
+## Segments
+
+Tasks are grouped into segments, set in the `tui` section of
+`tatr.config.yaml`:
+
+```yaml
+tui:
+  segments:
+    - name: In Progress
+      match: .active
+    - name: Todo
+      match: .scope
+    - name: Backlog
+    - name: Done
+      status: closed
+```
+
+`match` is a query in the same language `tatr ls` takes, and `status` is
+`open`, `closed` or `all`, open when left out. A task lands in the first segment
+that takes it, so a segment without a `match` placed last collects everything
+left over; one no segment takes is not shown. Without a `tui` section, every
+open task is a single segment.
+
+Ids are shown the way `tatr ls` shows them, with the shared head greyed and the
+part that names the task highlighted.
+
+## Keys
+
+| Key           | Action                              |
+| ------------- | ----------------------------------- |
+| `j` / `k`     | Move the selection                  |
+| `g` / `G`     | First and last task                 |
+| `[` / `]`     | Previous and next segment           |
+| `J` / `K`     | Scroll the preview                  |
+| `enter` / `l` | Open the preview, below 100 columns |
+| `esc` / `h`   | Back to the list                    |
+| `q`           | Quit                                |
+
+From 100 columns up the preview sits beside the list; below that it takes the
+whole screen.
+
+## License
+
+MIT, see
+[LICENSE](https://github.com/maxwihlborg/tatr-node/blob/main/LICENSE).
