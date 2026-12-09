@@ -63,14 +63,29 @@ and `SchemaGetter.transformOrFail` is now `transformEffect`.
 
 Services are `Context.Service` classes with a static `layer`, re-exported from
 `src/services/index.ts`. Each command builds its own layer stack and attaches it
-with `Command.provide`; `ConfigService` is usually `provideMerge`d because
-handlers need it in context too.
+with `Command.provide`: `Repos.layer` and whatever else it uses, with
+`Formatter` and `FileUtils` provided underneath. A service's `layer` leaves its
+dependencies open; the wiring belongs to whoever runs it.
 
 ## Architecture
 
 A task is a markdown file in the task dir named after its id, with YAML front
 matter. `TaskInfo` in `src/schema.ts` (title, priority, tags, closed) is the
 whole data model — there is no database and no index.
+
+**Every front end goes through a `Repo`** (`src/repo/`), never `fs`. It is a
+value, not a service: a handful of primitives keyed by id (`ids`, `read`,
+`write`, `exists`, `remove`, `stat`, `watch`, `format`, `locate`) and a
+module of domain functions over them in `repo.ts` — `list`, `readTask`,
+`read`, `resolve`, `create`, `update`, `taggedFor`. Everything a store needs
+is captured when it is made, so nothing over a `Repo` requires a service.
+`Repos` hands one out: `at(dir)` for the mcp (per call, from `cwd`) and the
+lsp (per document), `here` for the cli and `tatr rpc`. `Repo.memory` is the
+same thing held in a map, which is what tests run on. Paths only come from
+`repo.locate`, for what needs a file — an editor, the lsp, `--format filepath`.
+The code around the tasks is `Workspace`, not the repo: references to an id
+grep the source, and `autoTags` match the files a task came out of, both
+relative to where the config sits.
 
 **Front matter goes through effect's `Yaml`, both ways** —
 `effect/encoding`'s `parse` and `stringify`, in `lib/schema.ts`. It reads
@@ -81,16 +96,16 @@ kept by `omitDefault` in `lib/schema.ts`: `closed: false` and an empty `tags`
 are written as the absence of the key, and tags join with `, ` rather than
 becoming a yaml list. Titles are quoted only when yaml requires it.
 
-**Reading has three entry points** on `AppService`, deliberately distinct:
-`readTask` (streams front matter only, plus `stat`, for listing),
-`parseFullTask` (front matter and body, echoed back verbatim — the trim lives at
-the display sites), and `parseTask` (from text a caller already holds, for
-editor buffers fresher than the file). A task whose front matter does not decode
-reads as the `broken(message)` placeholder in `app-service.ts` — priority `999`,
-titled `!! BROKEN, <what is wrong> !!` — so one bad file lists loudly instead of
-breaking `ls`. `parseFullTask` still fails on it, which is what `show` and
-`close` report, and what stops a bulk rewrite from flattening a file it cannot
-parse.
+**Reading has three entry points**, deliberately distinct: `Repo.readTask`
+(streams front matter only, plus `stat`, for listing), `Repo.read` (front
+matter and body, echoed back verbatim — the trim lives at the display sites),
+and `Codec.parse` (from text a caller already holds, for editor buffers fresher
+than the file). The text itself is `lib/codec.ts`, pure and indifferent to
+where it is kept. A task whose front matter does not decode reads as the
+`broken(message)` placeholder in `lib/codec.ts` — priority `999`, titled
+`!! BROKEN, <what is wrong> !!` — so one bad file lists loudly instead of
+breaking `ls`. `Repo.read` still fails on it, which is what `show` and `close`
+report, and what stops a bulk rewrite from flattening a file it cannot parse.
 
 **One query engine serves every front end.** `services/query.ts` parses the
 query DSL with the parser combinators in `lib/parser.ts`, type checks the `Expr`
@@ -122,7 +137,7 @@ creation time. Decoding is lenient about case and the `O`/`I`/`L` aliases.
 Because the time comes first, tasks minted around each other share their leading
 characters, so anything taking an id takes any **suffix** long enough to name one
 task — `tatr show pg` — and `ls` greys the shared head of each id to show where
-that suffix starts (`lib/abbrev.ts`, resolved by `AppService.resolveTaskIn`).
+that suffix starts (`lib/abbrev.ts`, resolved by `Repo.resolve`).
 The uniqueness set is every file in the task dir, closed ones included, but it
 still shifts as tasks arrive: abbreviations are for typing, never for writing
 down. Commit subjects and the `[ID]` markers the LSP writes into source comments

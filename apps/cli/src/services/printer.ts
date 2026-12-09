@@ -39,14 +39,14 @@ export class Printer extends Context.Service<Printer>()("@tatr/cli/Printer", {
     };
 
     return {
-      vimgrep(base: string, task: Task) {
-        return `${path.relative(base, task.file)}:1:1 [priority: ${task.info.priority}${plainTags(task.info.tags)}] ${task.info.title}`;
+      vimgrep(base: string, task: Task, file: string) {
+        return `${path.relative(base, file)}:1:1 [priority: ${task.info.priority}${plainTags(task.info.tags)}] ${task.info.title}`;
       },
       /** The body is written verbatim: it is markdown meant to be read, and
        * escaping it would only make it harder to. */
-      agentTask(task: TaskWithBody) {
+      agentTask(task: TaskWithBody, file: string) {
         return [
-          `<task id="${escapeXml(task.id)}" file="${escapeXml(task.file)}">`,
+          `<task id="${escapeXml(task.id)}" file="${escapeXml(file)}">`,
           `<title>${escapeXml(task.info.title)}</title>`,
           `<priority>${task.info.priority}</priority>`,
           ...(task.info.tags.length

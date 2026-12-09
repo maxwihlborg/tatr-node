@@ -1,13 +1,14 @@
-import { Console, Effect, FileSystem, Layer, pipe } from "effect";
+import { Console, Effect, Layer, pipe } from "effect";
 import { Command } from "effect/cli";
 
+import { askTask } from "../common/ask-task.ts";
 import { idArgument } from "../common/flags.ts";
-import { AppService, ConfigService, FileUtils, Formatter } from "../services/index.ts";
+import * as Repo from "../repo/repo.ts";
+import { Repos } from "../repo/repos.ts";
+import { FileUtils, Formatter } from "../services/index.ts";
 
-const RemoveLayer = AppService.layer.pipe(
-  Layer.provide(Formatter.layer),
-  Layer.provideMerge(ConfigService.layer),
-  Layer.provide(FileUtils.layer),
+const RemoveLayer = Repos.layer.pipe(
+  Layer.provide(Layer.mergeAll(Formatter.layer, FileUtils.layer)),
 );
 
 export const removeTask = pipe(
@@ -16,17 +17,13 @@ export const removeTask = pipe(
   }),
   Command.withDescription("Unlink one task by its id"),
   Command.withHandler(
-    Effect.fnUntraced(function* ({ id }) {
-      const config = yield* ConfigService;
-      const app = yield* AppService;
-      const fs = yield* FileSystem.FileSystem;
+    Effect.fnUntraced(function* ({ id: input }) {
+      const repo = yield* (yield* Repos).here;
+      const id = yield* askTask(repo, input);
 
-      const context = yield* config.getContext;
-      const resolved = yield* app.askTaskIn(context.taskDir, id);
+      const task = yield* Repo.readTask(repo, id);
 
-      const task = yield* app.readTask(context.taskDir, resolved.file);
-
-      yield* fs.remove(resolved.file);
+      yield* Repo.remove(repo, [id]);
 
       return yield* Console.log(`Removed ${task.id}: ${task.info.title}`);
     }),

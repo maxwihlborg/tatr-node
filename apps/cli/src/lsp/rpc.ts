@@ -1,4 +1,4 @@
-import { Array, Effect, FileSystem, Optic, Option, Path, Ref, Schema, Stream } from "effect";
+import { Array, Effect, Optic, Option, Path, Ref, Schema, Stream } from "effect";
 import { constant } from "effect/Function";
 import { Rpc, RpcGroup } from "effect/rpc";
 import type {
@@ -14,9 +14,13 @@ import type {
 import { TextDocumentIdentifier } from "vscode-languageserver-protocol";
 import { TextDocument, type DocumentUri } from "vscode-languageserver-textdocument";
 
+import * as Codec from "../lib/codec.ts";
 import { runCollectSorted } from "../lib/functions.ts";
 import { idAt, idSpanAt } from "../lib/marker.ts";
-import { AppService, byLocation, ConfigService, Formatter, Mint } from "../services/index.ts";
+import * as Repo from "../repo/repo.ts";
+import { Repos } from "../repo/repos.ts";
+import type { TaskInfo } from "../schema.ts";
+import { byLocation, Mint, Workspace } from "../services/index.ts";
 import { EMPTY_COMPLETION, INCREMENTAL_SYNC, REFERENCE_ITEM, TASK_START } from "./constants.ts";
 import {
   CodeAction,
@@ -29,6 +33,12 @@ import {
   Position,
   PositionRange,
 } from "./schema.ts";
+
+/** What completion needs of a task, from its file or the client's copy. */
+interface Listed {
+  readonly id: string;
+  readonly info: TaskInfo;
+}
 
 interface CreatedTask {
   readonly uri: URL;
@@ -100,12 +110,10 @@ export const LanguageServerRpcGroup = RpcGroup.make(
 
 export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
   Effect.gen(function* () {
-    const config = yield* ConfigService;
+    const repos = yield* Repos;
+    const workspace = yield* Workspace;
     const path = yield* Path.Path;
     const mint = yield* Mint;
-    const app = yield* AppService;
-    const formatter = yield* Formatter;
-    const fs = yield* FileSystem.FileSystem;
 
     const createdRef = yield* Ref.make<Record<string, CreatedTask>>({});
     const docsRef = yield* Ref.make<Record<DocumentUri, TextDocument>>({});
@@ -167,25 +175,26 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
       );
     }
 
-    function getTaskInDocument(textDocument: TextDocumentIdentifier, id: string) {
-      return path.fromFileUrl(new URL(textDocument.uri)).pipe(
-        Effect.flatMap((fileUrl) => config.getTaskDirFromRootUri(path.dirname(fileUrl))),
-        Effect.flatMap((taskDir) => app.readTask(taskDir, config.taskFilePathIn(taskDir, id))),
-      );
-    }
+    /** The document's path, and the repo governing it: each document finds its
+     * own, so one server answers for every repo the editor has open. */
+    const repoOf = Effect.fnUntraced(function* (textDocument: TextDocumentIdentifier) {
+      const file = yield* path.fromFileUrl(new URL(textDocument.uri));
 
-    function listPendingIn(taskDir: string, onDisk: ReadonlySet<string>) {
+      return { file, repo: yield* repos.at(path.dirname(file)) };
+    });
+
+    /** Tasks the client holds that the repo does not have yet, by id. */
+    function listPendingIn(repo: Repo.Repo, onDisk: ReadonlySet<string>) {
       return Effect.gen(function* () {
         const pending = new Map<string, string>();
 
         function claim(file: Option.Option<string>, text: () => string) {
-          if (Option.isNone(file) || onDisk.has(file.value) || pending.has(file.value)) {
+          const id = Option.flatMap(file, repo.idOf);
+
+          if (Option.isNone(id) || onDisk.has(id.value) || pending.has(id.value)) {
             return;
           }
-          if (Option.isNone(config.taskIdOfFileIn(taskDir, file.value))) {
-            return;
-          }
-          pending.set(file.value, text());
+          pending.set(id.value, text());
         }
 
         // Open first: where the client has both, its buffer is the fresher
@@ -206,34 +215,51 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
       });
     }
 
+    /** A task's front matter from text the client holds. */
+    function parsed(
+      repo: Repo.Repo,
+      id: string,
+      text: string,
+    ): Effect.Effect<Listed, Repo.TaskError> {
+      return Codec.parse(text).pipe(
+        Effect.map((info) => ({ id, info })),
+        Effect.mapError((cause) => new Repo.TaskError({ file: repo.describe(id), cause })),
+      );
+    }
+
     /**
-     * The tasks of a directory, read from the client's copy wherever it holds one:
+     * The tasks of a repo, read from the client's copy wherever it holds one:
      * a task open for editing is fresher than its file, and one a code action
      * just made may not be written yet.
      */
-    function listTasksIn(taskDir: string) {
+    function listTasksIn(repo: Repo.Repo) {
       return Stream.unwrap(
         Effect.gen(function* () {
-          const files = yield* Stream.runCollect(app.listFilesIn(taskDir));
-          const pending = yield* listPendingIn(taskDir, new Set(files));
+          const ids = yield* Repo.ids(repo);
+          const pending = yield* listPendingIn(repo, new Set(ids));
+
+          const open = (id: string) =>
+            Option.match(repo.locate(id), {
+              onNone: () => Effect.succeed(Option.none<TextDocument>()),
+              onSome: (file) =>
+                Effect.flatMap(path.toFileUrl(file), (uri) => getDocument(uri.href)),
+            });
 
           return Stream.concat(
-            Stream.fromIterable(files).pipe(
-              Stream.filterMapEffect((file) =>
-                path.toFileUrl(file).pipe(
-                  Effect.flatMap((uri) => getDocument(uri.href)),
-                  Effect.flatMap(
-                    Option.match({
-                      onSome: (doc) => app.parseTask(file, doc.getText()),
-                      onNone: () => app.readTask(taskDir, file),
-                    }),
+            Stream.fromIterable(ids).pipe(
+              Stream.filterMapEffect((id) =>
+                open(id).pipe(
+                  Effect.flatMap((doc) =>
+                    Option.isSome(doc)
+                      ? parsed(repo, id, doc.value.getText())
+                      : Repo.readTask(repo, id),
                   ),
                   Effect.result,
                 ),
               ),
             ),
             Stream.fromIterable(pending).pipe(
-              Stream.filterMapEffect(([file, text]) => Effect.result(app.parseTask(file, text))),
+              Stream.filterMapEffect(([id, text]) => Effect.result(parsed(repo, id, text))),
             ),
           );
         }),
@@ -241,13 +267,15 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
     }
 
     /**
-     * A remembered task is a bridge until the client writes the file, so the
-     * first lookup that reads it off disk drops the note.
+     * Where a task is, for the client to jump to. A remembered task is a bridge
+     * until the client writes the file, so the first lookup that reads it off
+     * disk drops the note.
      */
-    function getTaskUri(textDocument: TextDocumentIdentifier, id: string) {
-      return getTaskInDocument(textDocument, id).pipe(
+    function getTaskUri(repo: Repo.Repo, id: string) {
+      return Repo.readTask(repo, id).pipe(
         Effect.tap(() => forgetTask(id)),
-        Effect.flatMap((task) => path.toFileUrl(task.file)),
+        Effect.flatMap(() => Repo.file(repo, id)),
+        Effect.flatMap((file) => path.toFileUrl(file)),
         Effect.catch((err) =>
           Effect.flatMap(
             getRememberedTask(id),
@@ -319,8 +347,10 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
             return null;
           }
 
+          const { repo } = yield* repoOf(textDocument);
+
           return {
-            uri: yield* getTaskUri(textDocument, id.value),
+            uri: yield* getTaskUri(repo, id.value),
             range: TASK_START,
           };
         },
@@ -337,8 +367,7 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
       ),
       ["textDocument/references"]: Effect.fnUntraced(
         function* ({ textDocument, position, context }) {
-          const file = yield* path.fromFileUrl(new URL(textDocument.uri));
-          const from = path.dirname(file);
+          const { file, repo } = yield* repoOf(textDocument);
 
           let id = yield* getIdAtPosition(textDocument, position);
 
@@ -346,18 +375,14 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
           // for the one under the cursor: asking for references anywhere in
           // a task is asking who points at that task
           if (Option.isNone(id)) {
-            const taskDir = yield* config.getTaskDirFromRootUri(from);
-
-            id = config.taskIdOfFileIn(taskDir, file);
+            id = repo.idOf(file);
           }
 
           if (Option.isNone(id)) {
             return [];
           }
 
-          const root = yield* config.getRootDirFromRootUri(from);
-
-          const references = yield* app.referencesOf(root, id.value).pipe(
+          const references = yield* workspace.referencesOf(repo, id.value).pipe(
             runCollectSorted(byLocation),
             Effect.flatMap(
               Effect.forEach((match) =>
@@ -379,7 +404,7 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
           // No search finds the declaration: a task's id is in the name of
           // its file, not in anything the file holds. Asking the same way
           // `definition` does covers the task the client has not written yet
-          const declaration = yield* Effect.option(getTaskUri(textDocument, id.value));
+          const declaration = yield* Effect.option(getTaskUri(repo, id.value));
 
           if (Option.isNone(declaration)) {
             return references;
@@ -405,7 +430,8 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
             return null;
           }
 
-          const uri = yield* getTaskUri(textDocument, id.value);
+          const { repo } = yield* repoOf(textDocument);
+          const uri = yield* getTaskUri(repo, id.value);
 
           // The client may be holding a task it has not written yet, in which
           // case its copy is the only one there is
@@ -413,7 +439,7 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
             Effect.flatMap(
               Option.match({
                 onSome: (doc) => Effect.succeed(doc.getText()),
-                onNone: () => Effect.flatMap(path.fromFileUrl(uri), fs.readFileString),
+                onNone: () => Stream.mkString(Stream.decodeText(repo.read(id.value))),
               }),
             ),
           );
@@ -449,26 +475,23 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
             end: { line: range.start.line + 1, character: 0 },
           });
 
-          const file = yield* path.fromFileUrl(new URL(textDocument.uri));
-          const context = yield* config.getContextFromRootUri(path.dirname(file));
+          const { file, repo } = yield* repoOf(textDocument);
 
-          const marker = context.config.markers.markerAt(line);
+          const marker = repo.context.config.markers.markerAt(line);
           if (Option.isNone(marker)) {
             return [];
           }
 
           const id = yield* mint.nextId;
-          const taskFile = config.taskFilePathIn(context.taskDir, id);
-          const taskUri = yield* path.toFileUrl(taskFile);
+          const taskUri = yield* path.toFileUrl(yield* Repo.file(repo, id));
 
           // the client writes this one, so it is formatted here or not at all
-          const text = yield* formatter.format(
-            context,
-            taskFile,
-            yield* app.formatTask(taskFile, {
+          const text = yield* repo.format(
+            id,
+            yield* Codec.encodeNew(repo.describe(id), {
               title: marker.value.title.length > 0 ? marker.value.title : id,
-              tags: app.taggedFor(
-                context,
+              tags: workspace.taggedFor(
+                repo,
                 [file],
                 Option.liftPredicate(marker.value.tags, Array.isReadonlyArrayNonEmpty),
               ),
@@ -542,17 +565,14 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
             return EMPTY_COMPLETION;
           }
 
-          const taskDir = yield* Effect.flatMap(
-            path.fromFileUrl(new URL(textDocument.uri)),
-            (file) => config.getTaskDirFromRootUri(path.dirname(file)),
-          );
+          const { repo } = yield* repoOf(textDocument);
 
           const range = PositionRange.make({
             start: { line: position.line, character: span.value.from },
             end: { line: position.line, character: span.value.to },
           });
 
-          const items = yield* listTasksIn(taskDir).pipe(
+          const items = yield* listTasksIn(repo).pipe(
             Stream.filter((task) => !task.info.closed),
             // The id is what gets written, the title is what gets read, so
             // clients filter on the title

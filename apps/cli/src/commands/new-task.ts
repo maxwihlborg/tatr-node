@@ -3,19 +3,12 @@ import { Argument, Command, Flag } from "effect/cli";
 
 import { formatFlag, tagFlag } from "../common/flags.ts";
 import { unreachable } from "../lib/functions.ts";
-import {
-  AppService,
-  ConfigService,
-  Editor,
-  FileUtils,
-  Formatter,
-  Mint,
-} from "../services/index.ts";
+import * as Repo from "../repo/repo.ts";
+import { Repos } from "../repo/repos.ts";
+import { Editor, FileUtils, Formatter, Mint, Workspace } from "../services/index.ts";
 
-const NewLayer = Layer.mergeAll(AppService.layer, Editor.layer, Mint.layer).pipe(
-  Layer.provide(Formatter.layer),
-  Layer.provideMerge(ConfigService.layer),
-  Layer.provide(FileUtils.layer),
+const NewLayer = Layer.mergeAll(Repos.layer, Workspace.layer, Editor.layer, Mint.layer).pipe(
+  Layer.provide(Layer.mergeAll(Formatter.layer, FileUtils.layer)),
 );
 
 export const newTask = pipe(
@@ -69,13 +62,11 @@ export const newTask = pipe(
       open,
       files,
     }) {
-      const app = yield* AppService;
-      const config = yield* ConfigService;
+      const repo = yield* (yield* Repos).here;
       const editor = yield* Editor;
       const mint = yield* Mint;
+      const workspace = yield* Workspace;
       const stdio = yield* Stdio.Stdio;
-
-      const context = yield* config.getContext;
 
       const readStdin = pipe(
         stdio.stdin,
@@ -84,13 +75,13 @@ export const newTask = pipe(
         Effect.map((text) => Option.liftPredicate(text.trim(), String.isNonEmpty)),
       );
 
-      const task = yield* app.saveTaskIn(
-        context,
+      const task = yield* Repo.create(
+        repo,
         yield* Effect.catch(Effect.fromOption(id), () => mint.nextId),
         {
           title,
-          tags: app.taggedFor(
-            context,
+          tags: workspace.taggedFor(
+            repo,
             Option.getOrElse(files, () => []),
             tags,
           ),
@@ -102,12 +93,12 @@ export const newTask = pipe(
       // After the write and the formatter, and before the line naming it, so
       // what an editor leaves on the screen is not the last thing printed
       if (open) {
-        yield* editor.open(task.file);
+        yield* editor.open(yield* Repo.file(repo, task.id));
       }
 
       switch (format) {
         case "filename": {
-          return yield* Console.log(task.file);
+          return yield* Console.log(yield* Repo.file(repo, task.id));
         }
         case "id": {
           return yield* Console.log(task.id);

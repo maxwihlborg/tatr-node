@@ -72,6 +72,6 @@ export class InvalidQuery extends Schema.TaggedError<InvalidQuery>()("InvalidQue
   query: Schema.String,
   message: Schema.String,
   // The view the query came from, which may be one another view excepts.
-  view: Schema.optionalKey(Schema.String),
-  segment: Schema.optionalKey(Schema.String),
+  view: Schema.optional(Schema.String),
+  segment: Schema.optional(Schema.String),
 }) {}

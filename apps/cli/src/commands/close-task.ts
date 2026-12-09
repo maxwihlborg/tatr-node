@@ -1,13 +1,14 @@
-import { Console, Effect, Layer, Struct, pipe } from "effect";
+import { Console, Effect, Layer, pipe, Struct } from "effect";
 import { Command } from "effect/cli";
 
+import { askTask } from "../common/ask-task.ts";
 import { idArgument } from "../common/flags.ts";
-import { AppService, ConfigService, FileUtils, Formatter } from "../services/index.ts";
+import * as Repo from "../repo/repo.ts";
+import { Repos } from "../repo/repos.ts";
+import { FileUtils, Formatter } from "../services/index.ts";
 
-const CloseLayer = AppService.layer.pipe(
-  Layer.provide(Formatter.layer),
-  Layer.provideMerge(ConfigService.layer),
-  Layer.provide(FileUtils.layer),
+const CloseLayer = Repos.layer.pipe(
+  Layer.provide(Layer.mergeAll(Formatter.layer, FileUtils.layer)),
 );
 
 export const closeTask = pipe(
@@ -16,29 +17,25 @@ export const closeTask = pipe(
   }),
   Command.withDescription("Mark a task as closed"),
   Command.withHandler(
-    Effect.fnUntraced(function* ({ id }) {
-      const config = yield* ConfigService;
-      const app = yield* AppService;
+    Effect.fnUntraced(function* ({ id: input }) {
+      const repo = yield* (yield* Repos).here;
+      const id = yield* askTask(repo, input);
 
-      const context = yield* config.getContext;
-      const resolved = yield* app.askTaskIn(context.taskDir, id);
-      const filePath = resolved.file;
-
-      const task = yield* app.parseFullTask(filePath);
+      const task = yield* Repo.read(repo, id);
 
       if (task.info.closed) {
-        return yield* Console.log(`Task ${resolved.id} is already closed`);
+        return yield* Console.log(`Task ${id} is already closed`);
       }
 
-      yield* app.updateTaskInfo(
-        context,
-        filePath,
+      yield* Repo.updateInfo(
+        repo,
+        id,
         Struct.evolve({
           closed: () => true,
         }),
       );
 
-      return yield* Console.log(`Closed ${resolved.id}`);
+      return yield* Console.log(`Closed ${id}`);
     }),
   ),
   Command.provide(CloseLayer),

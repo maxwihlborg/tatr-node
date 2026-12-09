@@ -26,10 +26,11 @@ export class TaskInfo extends Schema.Opaque<TaskInfo>()(
   static encodeYaml = Schema.encodeEffect(fromYamlString(this));
 }
 
-export class Task extends Schema.Opaque()(
+/** A task as listed: its front matter and when it was last touched. Where it
+ * is kept is the repo's business, so there is no path here. */
+export class Task extends Schema.Opaque<Task>()(
   Schema.Struct({
     id: Schema.String,
-    file: Schema.String,
     info: TaskInfo,
     stat: Schema.Struct({
       mtime: Schema.OptionFromNullOr(Schema.Date),
@@ -46,7 +47,6 @@ export class Task extends Schema.Opaque()(
 export class TaskWithBody extends Schema.Opaque<TaskWithBody>()(
   Schema.Struct({
     id: Schema.String,
-    file: Schema.String,
     info: TaskInfo,
     body: Schema.String,
   }),

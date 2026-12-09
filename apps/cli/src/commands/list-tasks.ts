@@ -5,22 +5,22 @@ import { Stdio } from "effect/Stdio";
 import { formatFlag, queryArgument, statusFlag } from "../common/flags.ts";
 import { shortestUniqueSuffixes } from "../lib/abbrev.ts";
 import { unreachable } from "../lib/functions.ts";
-import { Task } from "../schema.ts";
-import {
-  AppService,
-  FileUtils,
-  Formatter,
-  Fzf,
-  Printer,
-  Query,
-  ConfigService,
-} from "../services/index.ts";
+import * as Repo from "../repo/repo.ts";
+import { Repos } from "../repo/repos.ts";
+import { Task, TaskInfo } from "../schema.ts";
+import { FileUtils, Formatter, Fzf, Printer, Query } from "../services/index.ts";
 
-const ListLayer = Layer.mergeAll(AppService.layer, Printer.layer, Fzf.layer).pipe(
-  Layer.provide(Formatter.layer),
-  Layer.provideMerge(ConfigService.layer),
-  Layer.provide(FileUtils.layer),
+const ListLayer = Layer.mergeAll(Repos.layer, Printer.layer, Fzf.layer).pipe(
+  Layer.provide(Layer.mergeAll(Formatter.layer, FileUtils.layer)),
 );
+
+/** A task as `--format json` lists it, with the file it is kept in. */
+const Listed = Schema.Struct({
+  id: Schema.String,
+  file: Schema.String,
+  info: TaskInfo,
+  stat: Task.fields.stat,
+});
 
 export const listTasks = pipe(
   Command.make("ls", {
@@ -62,12 +62,11 @@ export const listTasks = pipe(
     }) {
       const printer = yield* Printer;
       const stdio = yield* Stdio;
-      const config = yield* ConfigService;
-      const app = yield* AppService;
+      const repo = yield* (yield* Repos).here;
       const fzf = yield* Fzf;
 
       const status = all ? "all" : statusFlag;
-      const { config: cfg, taskDir } = yield* config.getContext;
+      const { config: cfg, taskDir } = repo.context;
 
       const order = pipe(
         Option.orElse(orderFlag, () => Option.some(cfg.order)),
@@ -79,7 +78,7 @@ export const listTasks = pipe(
         return yield* Effect.scoped(fzf.runInteractive(taskDir, { query, order, status }));
       }
 
-      let program = app.listFileInfoIn(taskDir);
+      let program = Repo.list(repo);
 
       if (status !== "all") {
         const closed = status === "closed";
@@ -105,7 +104,7 @@ export const listTasks = pipe(
           // Over every id in the dir, not just the listed ones: an abbreviation
           // the query happened to filter out of view still has to reach its own
           // task.
-          const unique = shortestUniqueSuffixes(yield* app.listTaskIdsIn(taskDir));
+          const unique = shortestUniqueSuffixes(yield* Repo.ids(repo));
 
           return yield* pipe(
             program,
@@ -116,7 +115,17 @@ export const listTasks = pipe(
         case "json": {
           return yield* pipe(
             Stream.runCollect(program),
-            Effect.flatMap(Schema.encodeEffect(Schema.toCodecJson(Schema.Array(Task)))),
+            Effect.flatMap((tasks) =>
+              Effect.forEach(tasks, (task) =>
+                Effect.map(Repo.file(repo, task.id), (file) => ({
+                  id: task.id,
+                  file,
+                  info: task.info,
+                  stat: task.stat,
+                })),
+              ),
+            ),
+            Effect.flatMap(Schema.encodeEffect(Schema.toCodecJson(Schema.Array(Listed)))),
             Effect.flatMap((tasks) => Console.log(JSON.stringify(tasks))),
           );
         }
@@ -125,14 +134,19 @@ export const listTasks = pipe(
             program,
             // relative to where the command ran, which is what an editor's
             // :grep expects to be able to jump from
-            Stream.map((info) => `${printer.vimgrep(process.cwd(), info)}\n`),
+            Stream.mapEffect((task) =>
+              Effect.map(
+                Repo.file(repo, task.id),
+                (file) => `${printer.vimgrep(process.cwd(), task, file)}\n`,
+              ),
+            ),
             Stream.run(stdio.stdout({ endOnDone: true })),
           );
         }
         case "filepath": {
           return yield* pipe(
             program,
-            Stream.map((info) => `${info.file}\n`),
+            Stream.mapEffect((task) => Effect.map(Repo.file(repo, task.id), (file) => `${file}\n`)),
             Stream.run(stdio.stdout({ endOnDone: true })),
           );
         }

@@ -1,39 +1,57 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { contractVersion, type Segments, TatrRpcs, type ViewQuery } from "@tatr-node/contract";
-import { Effect, Fiber, FileSystem, Layer, Option, Stream } from "effect";
+import { Effect, Fiber, FileSystem, Layer, Option, Path, Scope, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 
 import { shortestUniqueSuffixes } from "../../lib/abbrev.ts";
-import { AppService, ConfigService, FileUtils, Formatter, Mint } from "../../services/index.ts";
+import * as Repo from "../../repo/repo.ts";
+import { Repos } from "../../repo/repos.ts";
+import { FileUtils, Formatter, Mint, TatrConfig } from "../../services/index.ts";
 import { RpcHandlers } from "../handlers.ts";
 
-const Services = Layer.mergeAll(AppService.layer, Mint.layer).pipe(
-  Layer.provide(Formatter.layer),
-  Layer.provideMerge(ConfigService.layer),
-  Layer.provide(FileUtils.layer),
-  Layer.provideMerge(NodeServices.layer),
-);
-
-/** A client talking to a repo of its own, in a directory that goes away with the test. */
+/** A client talking to a repo of its own, held in memory. */
 const clientInRepo = Effect.fnUntraced(function* (config = "taskDir: tasks\n") {
+  const repo = yield* Repo.memory({
+    configPath: "/repo/tatr.config.yaml",
+    taskDir: "/repo/tasks",
+    config: yield* Effect.orDie(TatrConfig.decodeYaml(config)),
+  });
+
+  const client = yield* RpcTest.makeClient(TatrRpcs).pipe(
+    Effect.provide(
+      RpcHandlers("/repo").pipe(Layer.provide(Layer.mergeAll(Repos.layerOf(repo), Mint.layer))),
+    ),
+  );
+
+  return { client, repo };
+});
+
+/** A client on a repo on disk, in a directory that goes away with the test, for
+ * what needs a file. */
+const clientOnDisk = Effect.fnUntraced(function* () {
   const fs = yield* FileSystem.FileSystem;
   const root = yield* fs.makeTempDirectoryScoped();
   const taskDir = `${root}/tasks`;
 
-  yield* fs.writeFileString(`${root}/tatr.config.yaml`, config);
+  yield* fs.writeFileString(`${root}/tatr.config.yaml`, "taskDir: tasks\n");
   yield* fs.makeDirectory(taskDir);
 
   const client = yield* RpcTest.makeClient(TatrRpcs).pipe(
-    Effect.provide(RpcHandlers(root).pipe(Layer.provide(Services))),
+    Effect.provide(
+      RpcHandlers(root).pipe(
+        Layer.provide(Layer.mergeAll(Repos.layer, Mint.layer)),
+        Layer.provide(Layer.mergeAll(Formatter.layer, FileUtils.layer)),
+        Layer.provideMerge(NodeServices.layer),
+      ),
+    ),
   );
 
   return { client, taskDir };
 });
 
-const run = <A, E>(
-  effect: Effect.Effect<A, E, FileSystem.FileSystem | import("effect").Scope.Scope>,
-) => effect.pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+const run = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Scope.Scope>) =>
+  effect.pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
 type Status = "open" | "closed" | "all";
 
@@ -330,7 +348,7 @@ describe("rpc", () => {
     run(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const { client, taskDir } = yield* clientInRepo();
+        const { client, taskDir } = yield* clientOnDisk();
         yield* fs.writeFileString(`${taskDir}/DABPE001081G8.md`, "no front matter\n");
 
         const { file } = yield* client.Locate({ id: "DABPE001081G8" });
@@ -438,9 +456,8 @@ describe("rpc", () => {
   it.effect("fails a file it cannot parse, but still lists it", () =>
     run(
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const { client, taskDir } = yield* clientInRepo();
-        yield* fs.writeFileString(`${taskDir}/DABPE001081G8.md`, "no front matter\n");
+        const { client, repo } = yield* clientInRepo();
+        yield* repo.write("DABPE001081G8", "no front matter\n");
 
         const err = yield* Effect.flip(client.Get({ id: "DABPE001081G8" }));
         const listed = yield* client.Query({ query: "" });

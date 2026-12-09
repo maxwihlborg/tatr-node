@@ -1,9 +1,12 @@
 import { Console, Effect, Layer, pipe, Schema } from "effect";
 import { Command } from "effect/cli";
 
-import { ConfigService, FileUtils, TatrConfig } from "../services/index.ts";
+import { Repos } from "../repo/repos.ts";
+import { FileUtils, Formatter, TatrConfig } from "../services/index.ts";
 
-const ConfigLayer = ConfigService.layer.pipe(Layer.provide(FileUtils.layer));
+const ConfigLayer = Repos.layer.pipe(
+  Layer.provide(Layer.mergeAll(Formatter.layer, FileUtils.layer)),
+);
 
 class ConfigOutput extends Schema.Opaque<ConfigOutput>()(
   Schema.Struct({
@@ -19,8 +22,7 @@ export const showConfig = pipe(
   Command.withDescription("Print the config of the enclosing repo as json, defaults filled in"),
   Command.withHandler(
     Effect.fnUntraced(function* () {
-      const config = yield* ConfigService;
-      const context = yield* config.getContext;
+      const { context } = yield* (yield* Repos).here;
 
       yield* Console.log(
         yield* ConfigOutput.encodeJson({ config: context.config, root: context.taskDir }),

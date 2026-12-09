@@ -1,4 +1,5 @@
-import { Data, Effect, Option, Order, Predicate } from "effect";
+import type { TaskStatus } from "@tatr-node/contract";
+import { Array, Data, Effect, Option, Order, Predicate, Reducer } from "effect";
 import type { NonEmptyArray, NonEmptyReadonlyArray } from "effect/Array";
 import { dual } from "effect/Function";
 
@@ -329,4 +330,91 @@ export function compileQuery(query: string | readonly string[]) {
         input: input,
       }),
   );
+}
+
+/** A compiled query: ops in postfix order, as `filter` runs them. */
+export type Program = NonEmptyReadonlyArray<Expr.Op>;
+
+export const always: Program = [Expr.Op.Bool({ value: true })];
+export const never: Program = [Expr.Op.Bool({ value: false })];
+
+const joined =
+  (op: "and" | "or") =>
+  (self: Program, that: Program): Program => {
+    return [...self, ...that, Expr.Op.Comp({ op })];
+  };
+
+export const and: {
+  (that: Program): (self: Program) => Program;
+  (self: Program, that: Program): Program;
+} = dual(2, joined("and"));
+
+export const or: {
+  (that: Program): (self: Program) => Program;
+  (self: Program, that: Program): Program;
+} = dual(2, joined("or"));
+
+export const not = (self: Program): Program => [...self, Expr.Op.Not()];
+
+/** Which tasks a `status` takes, as ops: `Op.Closed` pushes 1 for a closed task.
+ * `all` constrains nothing, so it is none rather than a program. */
+export function status(status: TaskStatus): Option.Option<Program> {
+  switch (status) {
+    case "closed": {
+      return Option.some([Expr.Op.Closed()]);
+    }
+    case "open": {
+      return Option.some(not([Expr.Op.Closed()]));
+    }
+    case "all": {
+      return Option.none();
+    }
+  }
+}
+
+/** Folds from the head, so the identity only stands in for an empty collection
+ * and never lands in a program built from real ones. */
+const foldFromHead =
+  (combine: (self: Program, that: Program) => Program, empty: Program) =>
+  (collection: Iterable<Program>): Program =>
+    Array.match(Array.fromIterable(collection), {
+      onEmpty: () => empty,
+      onNonEmpty: (programs) =>
+        Array.reduce(Array.tailNonEmpty(programs), Array.headNonEmpty(programs), combine),
+    });
+
+/** Every program holds: `and`, true for none. */
+export const Every = Reducer.make<Program>(and, always, foldFromHead(and, always));
+
+/** Some program holds: `or`, false for none. */
+export const Some = Reducer.make<Program>(or, never, foldFromHead(or, never));
+
+/*
+ * Constraints that may be absent, where none constrains nothing. Under `and` an
+ * absent one is skipped; under `or` it takes over, since anything or everything
+ * is everything. Either way no identity op lands in a program.
+ */
+
+const EveryPresent = Option.makeReducer(Every);
+
+/** Every constraint present holds; none when none is. */
+export function every(constraints: Iterable<Option.Option<Program>>): Option.Option<Program> {
+  return EveryPresent.combineAll(constraints);
+}
+
+/** Some constraint holds; none, taking every task, when one of them is none. */
+export function some(constraints: ReadonlyArray<Option.Option<Program>>): Option.Option<Program> {
+  return Option.map(Option.all(constraints), (programs) => Some.combineAll(programs));
+}
+
+/** A constraint as a predicate: none takes every task. */
+export function predicate(constraint: Option.Option<Program>): (task: Task) => boolean {
+  return Option.match(constraint, {
+    onNone: () => {
+      return () => true;
+    },
+    onSome: (program) => {
+      return filter(program);
+    },
+  });
 }

@@ -2,14 +2,12 @@ import { Array, Console, Effect, Layer, Option, Stream, pipe } from "effect";
 import { Command, Flag } from "effect/cli";
 
 import { queryArgument, statusFlag, tagFlag } from "../common/flags.ts";
+import * as Repo from "../repo/repo.ts";
+import { Repos } from "../repo/repos.ts";
 import type { Task } from "../schema.ts";
-import { AppService, ConfigService, FileUtils, Formatter, Query } from "../services/index.ts";
+import { FileUtils, Formatter, Query } from "../services/index.ts";
 
-const TagLayer = AppService.layer.pipe(
-  Layer.provide(Formatter.layer),
-  Layer.provideMerge(ConfigService.layer),
-  Layer.provide(FileUtils.layer),
-);
+const TagLayer = Repos.layer.pipe(Layer.provide(Layer.mergeAll(Formatter.layer, FileUtils.layer)));
 
 const query = queryArgument({ description: "Query DSL, which tasks to rewrite" });
 
@@ -31,18 +29,15 @@ interface TagMoveCommandParams {
 }
 
 const rewriteTags = Effect.fnUntraced(function* (params: TagMoveCommandParams, rewrite: Rewrite) {
-  const config = yield* ConfigService;
-  const app = yield* AppService;
-
   if (Option.isNone(params.query) && Option.isNone(params.status)) {
     process.exitCode = 1;
     return yield* Console.log("Pass a query or a status, tags move on what they match");
   }
 
-  const context = yield* config.getContext;
+  const repo = yield* (yield* Repos).here;
   const wanted = Option.getOrElse(params.status, () => "open");
 
-  let program = app.listFileInfoIn(context.taskDir);
+  let program = Repo.list(repo);
 
   if (wanted !== "all") {
     program = Stream.filter(program, (task) => task.info.closed === (wanted === "closed"));
@@ -56,12 +51,10 @@ const rewriteTags = Effect.fnUntraced(function* (params: TagMoveCommandParams, r
     program,
     Stream.filter((task) => rewrite.moved(task).length > 0),
     Stream.mapEffect((task) =>
-      app
-        .updateTaskInfo(context, task.file, (info) => ({
-          ...info,
-          tags: rewrite.next(info.tags),
-        }))
-        .pipe(Effect.andThen(Console.log(rewrite.report(task.id, rewrite.moved(task))))),
+      Repo.updateInfo(repo, task.id, (info) => ({
+        ...info,
+        tags: rewrite.next(info.tags),
+      })).pipe(Effect.andThen(Console.log(rewrite.report(task.id, rewrite.moved(task))))),
     ),
     Stream.runCount,
   );

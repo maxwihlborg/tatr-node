@@ -5,14 +5,9 @@ import type { NonEmptyReadonlyArray } from "effect/Array";
 
 import { runCollectSorted } from "../lib/functions.ts";
 import { applyPatch } from "../lib/patch.ts";
-import {
-  AppService,
-  ConfigService,
-  Expr,
-  Mint,
-  Query,
-  type TatrContext,
-} from "../services/index.ts";
+import * as Repo from "../repo/repo.ts";
+import { Repos } from "../repo/repos.ts";
+import { Expr, Mint, Query, Workspace } from "../services/index.ts";
 import { TaskDetail, TaskSummary, TaskToolError } from "./schema.ts";
 
 /** How a body refers to another task: the form the lsp follows to it. */
@@ -97,42 +92,22 @@ class ListTasksParams extends Schema.Opaque<ListTasksParams>()(
         });
       }
 
-      const clauses: Expr.Op[][] = [];
+      const priority = (bound: number | undefined, op: "gte" | "lte") => {
+        return Option.map(Option.fromUndefinedOr(bound), (value): Query.Program => {
+          return [Expr.Op.Prio(), Expr.Op.Int({ value }), Expr.Op.Comp({ op })];
+        });
+      };
 
-      if (params.status !== "all") {
-        clauses.push([
-          Expr.Op.Closed(),
-          Expr.Op.Bool({ value: true }),
-          Expr.Op.Comp({ op: params.status === "closed" ? "eq" : "neq" }),
-        ]);
-      }
-
-      if (params.minPriority !== undefined) {
-        clauses.push([
-          Expr.Op.Prio(),
-          Expr.Op.Int({ value: params.minPriority }),
-          Expr.Op.Comp({ op: "gte" }),
-        ]);
-      }
-
-      if (params.maxPriority !== undefined) {
-        clauses.push([
-          Expr.Op.Prio(),
-          Expr.Op.Int({ value: params.maxPriority }),
-          Expr.Op.Comp({ op: "lte" }),
-        ]);
-      }
-
-      for (const tag of params.tags ?? []) {
-        clauses.push([Expr.Op.Tag({ tag: tag.trim().toLowerCase(), fuzzy: false })]);
-      }
-
-      return Option.liftPredicate(
-        Array.flatMap(clauses, (clause, index) =>
-          index === 0 ? clause : [...clause, Expr.Op.Comp({ op: "and" })],
-        ),
-        (ops) => Array.isReadonlyArrayNonEmpty(ops),
-      );
+      return Query.every([
+        Query.status(params.status),
+        priority(params.minPriority, "gte"),
+        priority(params.maxPriority, "lte"),
+        ...(params.tags ?? []).map((tag) => {
+          return Option.some<Query.Program>([
+            Expr.Op.Tag({ tag: tag.trim().toLowerCase(), fuzzy: false }),
+          ]);
+        }),
+      ]);
     });
   }
 }
@@ -336,17 +311,13 @@ function toToolError(err: {
 
 export const TaskHandlers = TaskToolkit.toLayer(
   Effect.gen(function* () {
-    const config = yield* ConfigService;
+    const repos = yield* Repos;
+    const workspace = yield* Workspace;
     const mint = yield* Mint;
-    const app = yield* AppService;
 
-    function contextOf(root: Option.Option<string>) {
-      return config.getContextFromRootUri(Option.getOrElse(root, () => process.cwd()));
-    }
-
-    /** What `rg` searches for references is the repo, not the task dir. */
-    function rootDirOf(root: Option.Option<string>) {
-      return config.getRootDirFromRootUri(Option.getOrElse(root, () => process.cwd()));
+    /** The repo the caller is working in: a server answers for any. */
+    function repoAt(cwd: Option.Option<string>) {
+      return repos.at(Option.getOrElse(cwd, () => process.cwd()));
     }
 
     /**
@@ -354,12 +325,9 @@ export const TaskHandlers = TaskToolkit.toLayer(
      * included, because the formatter rewrites what was sent and the text that
      * landed is what the next patch has to anchor against.
      */
-    const detailOf = Effect.fnUntraced(function* (
-      cwd: Option.Option<string>,
-      id: string,
-      file: string,
-    ) {
-      const references = yield* app.referencesOf(yield* rootDirOf(cwd), id).pipe(
+    const detailOf = Effect.fnUntraced(function* (repo: Repo.Repo, id: string) {
+      // What `rg` searches for references is the repo, not the task dir.
+      const references = yield* workspace.referencesOf(repo, id).pipe(
         Stream.map((match) => match.file),
         runCollectSorted(Order.String),
         Effect.map(Array.dedupe),
@@ -367,7 +335,7 @@ export const TaskHandlers = TaskToolkit.toLayer(
         Effect.orElseSucceed(() => []),
       );
 
-      return TaskDetail.of(yield* app.parseFullTask(file), references);
+      return TaskDetail.of(yield* Repo.read(repo, id), repo.locate(id), references);
     });
 
     /**
@@ -376,8 +344,8 @@ export const TaskHandlers = TaskToolkit.toLayer(
      * server rather than a guess, and a client that cannot be asked gets the
      * candidates in the failure instead.
      */
-    const resolveTask = Effect.fnUntraced(function* (context: TatrContext, id: string) {
-      return yield* app.resolveTaskIn(context.taskDir, id).pipe(
+    const resolveTask = Effect.fnUntraced(function* (repo: Repo.Repo, id: string) {
+      return yield* Repo.resolve(repo, id).pipe(
         Effect.catchTag("TaskIdError", (err) => {
           if (err.candidates.length === 0) {
             return new TaskToolError({ message: `No task with id ${id} found` });
@@ -394,10 +362,7 @@ export const TaskHandlers = TaskToolkit.toLayer(
               }),
             }),
           }).pipe(
-            Effect.map((chosen) => ({
-              id: chosen.id,
-              file: config.taskFilePathIn(context.taskDir, chosen.id),
-            })),
+            Effect.map((chosen) => chosen.id),
             Effect.catchTag(
               "ElicitationDeclined",
               () => new TaskToolError({ message: [`${id} is ambiguous:`, ...listed].join("\n") }),
@@ -408,9 +373,9 @@ export const TaskHandlers = TaskToolkit.toLayer(
     });
 
     /**
-     * `parseFullTask` hands back a body that starts with the blank line after
-     * the closing `---`, so anything replacing one is spelled the same way or
-     * the file comes out unlike what `create_task` writes.
+     * `Repo.read` hands back a body that starts with the blank line after the
+     * closing `---`, so anything replacing one is spelled the same way or the
+     * task comes out unlike what `create_task` writes.
      */
     function bodyOf(text: string) {
       return `\n${text.trim()}\n`;
@@ -419,21 +384,24 @@ export const TaskHandlers = TaskToolkit.toLayer(
     return TaskToolkit.of({
       list_tasks: Effect.fnUntraced(
         function* (params) {
-          const { config: cfg, taskDir } = yield* contextOf(params.cwd);
+          const repo = yield* repoAt(params.cwd);
           const ops = yield* ListTasksParams.compile(params);
 
-          let program = app.listFileInfoIn(taskDir);
+          let program = Repo.list(repo);
 
           if (Option.isSome(ops)) {
             program = Stream.filter(program, Query.filter(ops.value));
           }
 
-          const tasks = yield* runCollectSorted(program, yield* Query.compileOrder(cfg.order));
+          const tasks = yield* runCollectSorted(
+            program,
+            yield* Query.compileOrder(repo.context.config.order),
+          );
 
           return {
             tasks: Array.map(
               params.limit === undefined ? tasks : Array.take(tasks, params.limit),
-              TaskSummary.of,
+              (task) => TaskSummary.of(task, repo.locate(task.id)),
             ),
           };
         },
@@ -442,25 +410,29 @@ export const TaskHandlers = TaskToolkit.toLayer(
 
       show_task: Effect.fnUntraced(
         function* (params) {
-          const { id, file } = yield* resolveTask(yield* contextOf(params.cwd), params.id);
+          const repo = yield* repoAt(params.cwd);
 
-          return yield* detailOf(params.cwd, id, file);
+          return yield* detailOf(repo, yield* resolveTask(repo, params.id));
         },
         Effect.catch((err) => Effect.fail(toToolError(err))),
       ),
 
       create_task: Effect.fnUntraced(
         function* (params) {
-          const context = yield* contextOf(params.cwd);
+          const repo = yield* repoAt(params.cwd);
 
-          const task = yield* app.saveTaskIn(context, yield* mint.nextId, {
+          const task = yield* Repo.create(repo, yield* mint.nextId, {
             title: params.title,
-            tags: app.taggedFor(context, params.files ?? [], Option.fromUndefinedOr(params.tags)),
+            tags: workspace.taggedFor(
+              repo,
+              params.files ?? [],
+              Option.fromUndefinedOr(params.tags),
+            ),
             priority: Option.fromUndefinedOr(params.priority),
             body: Option.fromUndefinedOr(params.body),
           });
 
-          return yield* detailOf(params.cwd, task.id, task.file);
+          return yield* detailOf(repo, task.id);
         },
         Effect.catch((err) => Effect.fail(toToolError(err))),
       ),
@@ -473,9 +445,9 @@ export const TaskHandlers = TaskToolkit.toLayer(
             });
           }
 
-          const context = yield* contextOf(params.cwd);
-          const { id, file } = yield* resolveTask(context, params.id);
-          const task = yield* app.parseFullTask(file);
+          const repo = yield* repoAt(params.cwd);
+          const id = yield* resolveTask(repo, params.id);
+          const task = yield* Repo.read(repo, id);
 
           // The ops see the body without the blank line the front matter leaves
           // behind, so `prepend` means what it says and every anchor lines up
@@ -487,7 +459,7 @@ export const TaskHandlers = TaskToolkit.toLayer(
             return yield* new TaskToolError({ message: patched.failure.message });
           }
 
-          yield* app.updateTask(context, file, () => ({
+          yield* Repo.update(repo, id, () => ({
             info: {
               ...task.info,
               title: params.title ?? task.info.title,
@@ -502,29 +474,28 @@ export const TaskHandlers = TaskToolkit.toLayer(
                   : bodyOf(params.body),
           }));
 
-          return yield* detailOf(params.cwd, id, file);
+          return yield* detailOf(repo, id);
         },
         Effect.catch((err) => Effect.fail(toToolError(err))),
       ),
 
       close_task: Effect.fnUntraced(
         function* (params) {
-          const context = yield* contextOf(params.cwd);
-          const { id, file } = yield* resolveTask(context, params.id);
-
-          const task = yield* app.parseFullTask(file);
+          const repo = yield* repoAt(params.cwd);
+          const id = yield* resolveTask(repo, params.id);
+          const task = yield* Repo.read(repo, id);
 
           if (!task.info.closed) {
-            yield* app.updateTaskInfo(
-              context,
-              file,
+            yield* Repo.updateInfo(
+              repo,
+              id,
               Struct.evolve({
                 closed: () => true,
               }),
             );
           }
 
-          return yield* detailOf(params.cwd, id, file);
+          return yield* detailOf(repo, id);
         },
         Effect.catch((err) => Effect.fail(toToolError(err))),
       ),

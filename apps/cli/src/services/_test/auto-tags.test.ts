@@ -4,16 +4,14 @@ import { Effect, Layer, Option } from "effect";
 
 import { AutoTags } from "../../lib/auto-tags.ts";
 import { Markers } from "../../lib/marker.ts";
-import { AppService } from "../app-service.ts";
-import { ConfigService, TatrConfig, type TatrContext } from "../config-service.ts";
+import * as Repo from "../../repo/repo.ts";
+import { TatrConfig, type TatrContext } from "../config-service.ts";
 import { FileUtils } from "../file-utils.ts";
-import { Formatter } from "../formatter.ts";
+import { Workspace } from "../workspace.ts";
 
-const TestLayer = AppService.layer.pipe(
-  Layer.provide(Formatter.layer),
-  Layer.provide(ConfigService.layer),
+const TestLayer = Workspace.layer.pipe(
   Layer.provide(FileUtils.layer),
-  Layer.provide(NodeServices.layer),
+  Layer.provideMerge(NodeServices.layer),
 );
 
 function contextWith(rules: Record<string, ReadonlyArray<string>>): TatrContext {
@@ -35,10 +33,12 @@ const tags = (
   origins: ReadonlyArray<string>,
   given: Option.Option<ReadonlyArray<string>> = Option.none(),
 ) =>
-  Effect.map(AppService, (app) => app.taggedFor(contextWith(rules), origins, given)).pipe(
-    Effect.map(Option.getOrElse(() => [] as ReadonlyArray<string>)),
-    Effect.provide(TestLayer),
-  );
+  Effect.gen(function* () {
+    const workspace = yield* Workspace;
+    const repo = yield* Repo.memory(contextWith(rules));
+
+    return Option.getOrElse(workspace.taggedFor(repo, origins, given), () => []);
+  }).pipe(Effect.provide(TestLayer));
 
 describe("autoTags", () => {
   it.effect("tags a file by the rule covering it", () =>

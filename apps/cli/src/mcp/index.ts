@@ -1,7 +1,8 @@
 import { Layer, Logger } from "effect";
 import { McpProtocol, McpServer } from "effect/ai";
 
-import { AppService, ConfigService, FileUtils, Formatter, Mint } from "../services/index.ts";
+import { Repos } from "../repo/repos.ts";
+import { FileUtils, Formatter, Mint, Workspace } from "../services/index.ts";
 import { TaskHandlers, TaskToolkit, linking } from "./tools.ts";
 
 /**
@@ -10,10 +11,8 @@ import { TaskHandlers, TaskToolkit, linking } from "./tools.ts";
  */
 const McpLayer = McpServer.toolkit(TaskToolkit).pipe(
   Layer.provide(TaskHandlers),
-  Layer.provide(Layer.mergeAll(AppService.layer, Mint.layer)),
-  Layer.provide(Formatter.layer),
-  Layer.provide(ConfigService.layer),
-  Layer.provide(FileUtils.layer),
+  Layer.provide(Layer.mergeAll(Repos.layer, Workspace.layer, Mint.layer)),
+  Layer.provide(Layer.mergeAll(Formatter.layer, FileUtils.layer)),
   Layer.provide(
     McpServer.layerStdio({
       name: "tatr",

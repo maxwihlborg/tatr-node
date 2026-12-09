@@ -1,6 +1,9 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
 import { TaskWithBody, type Task } from "../schema.ts";
+
+/** Where a task is kept, null for a repo that keeps it in no file. */
+const TaskFile = Schema.OptionFromNullOr(Schema.String);
 
 /**
  * A task as a tool answers with it, which is a task without its `stat` or its
@@ -10,17 +13,17 @@ import { TaskWithBody, type Task } from "../schema.ts";
 export class TaskSummary extends Schema.Opaque<TaskSummary>()(
   Schema.Struct({
     id: Schema.String,
-    file: Schema.String,
+    file: TaskFile,
     title: Schema.String,
     priority: Schema.Int,
     tags: Schema.Array(Schema.String),
     closed: Schema.Boolean,
   }),
 ) {
-  static of(task: Task): TaskSummary {
+  static of(task: Task, file: Option.Option<string>): TaskSummary {
     return TaskSummary.make({
       id: task.id,
-      file: task.file,
+      file,
       title: task.info.title,
       priority: task.info.priority,
       tags: task.info.tags,
@@ -37,6 +40,7 @@ export class TaskSummary extends Schema.Opaque<TaskSummary>()(
 export class TaskDetail extends Schema.Opaque<TaskDetail>()(
   Schema.Struct({
     ...TaskWithBody.fields,
+    file: TaskFile,
     references: Schema.Array(Schema.String).annotate({
       description:
         "Absolute paths of the files mentioning this id, " +
@@ -44,8 +48,12 @@ export class TaskDetail extends Schema.Opaque<TaskDetail>()(
     }),
   }),
 ) {
-  static of(task: TaskWithBody, references: ReadonlyArray<string>): TaskDetail {
-    return TaskDetail.make({ ...task, references });
+  static of(
+    task: TaskWithBody,
+    file: Option.Option<string>,
+    references: ReadonlyArray<string>,
+  ): TaskDetail {
+    return TaskDetail.make({ ...task, file, references });
   }
 }
 
