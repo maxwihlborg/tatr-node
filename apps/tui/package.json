@@ -1,6 +1,6 @@
 {
   "name": "@tatr-node/tui",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "A terminal ui for tatr, the task tracker that reads its tasks from markdown files",
   "keywords": [
     "cli",

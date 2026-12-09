@@ -1,5 +1,11 @@
 # @tatr-node/tui
 
+## 1.8.1
+
+### Patch Changes
+
+- OIDC release candidate
+
 ## 1.8.0
 
 ### Minor Changes
