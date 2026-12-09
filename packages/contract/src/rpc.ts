@@ -77,8 +77,17 @@ export const TatrRpcs = RpcGroup.make(
       addTags: Schema.optionalKey(Schema.Array(TaskTag)),
       removeTags: Schema.optionalKey(Schema.Array(TaskTag)),
       body: Schema.optionalKey(Schema.String),
+      // Reopening has no rpc of its own, so `false` is how a task is reopened.
+      closed: Schema.optionalKey(Schema.Boolean),
     },
     error: RewriteFailure,
+  }),
+  /** Deletes the task files, all or none: every id is found before any file
+   * goes, so one that is not there removes nothing. */
+  Rpc.make("Remove", {
+    payload: { ids: Schema.Array(Schema.String) },
+    success: Schema.Struct({ removed: Schema.Array(Schema.String) }),
+    error: TaskNotFound,
   }),
   Rpc.make("Close", {
     payload: TaskId,

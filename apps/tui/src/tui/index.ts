@@ -5,9 +5,22 @@ import { RpcClient } from "effect/rpc";
 import { Renderer } from "effect/ui";
 
 import { Editor, TatrClient, TatrService, Terminal } from "../services/index.ts";
-import { CreateTask, EditTask, LoadPreview, TaskBrowser } from "./TaskBrowser.ts";
+import {
+  ApplyChange,
+  CreateTask,
+  EditTask,
+  LoadPreview,
+  RemoveTasks,
+  TaskBrowser,
+} from "./TaskBrowser.ts";
 
-const TuiLayer = Layer.mergeAll(LoadPreview.layer, CreateTask.layer, EditTask.layer).pipe(
+const TuiLayer = Layer.mergeAll(
+  LoadPreview.layer,
+  CreateTask.layer,
+  EditTask.layer,
+  RemoveTasks.layer,
+  ApplyChange.layer,
+).pipe(
   Layer.provideMerge(Layer.mergeAll(TatrService.layer, Terminal.layer, Editor.layer)),
   Layer.provide(TatrClient.layer),
   Layer.provide(RpcClient.layerProtocolSocket()),

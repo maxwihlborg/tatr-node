@@ -204,6 +204,25 @@ describe("rpc", () => {
     ),
   );
 
+  it.effect("removes tasks, and none when one of them is missing", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const a = yield* client.Create({ title: "a" });
+        const b = yield* client.Create({ title: "b" });
+        const kept = yield* client.Create({ title: "kept" });
+
+        const missing = yield* Effect.flip(client.Remove({ ids: [a.id, "DABPE001081G0"] }));
+        const { removed } = yield* client.Remove({ ids: [a.id, b.id] });
+        const left = yield* client.Query({ query: "" });
+
+        expect(missing._tag).toBe("TaskNotFound");
+        expect(removed).toEqual([a.id, b.id]);
+        expect(left.map((task) => task.id)).toEqual([kept.id]);
+      }),
+    ),
+  );
+
   it.effect("refuses a draft without a title", () =>
     run(
       Effect.gen(function* () {
@@ -252,6 +271,8 @@ describe("rpc", () => {
 
         yield* client.Update({ id, title: "renamed", addTags: ["three"], removeTags: ["one"] });
         yield* client.Close({ id });
+        yield* client.Update({ id, closed: false });
+        yield* client.Update({ id, closed: true });
 
         expect((yield* client.Get({ id })).info).toEqual({
           title: "renamed",

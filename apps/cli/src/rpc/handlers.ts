@@ -220,12 +220,13 @@ export function RpcHandlers(root: string) {
           return { id };
         }),
 
-        Update: ({ id, title, priority, addTags, removeTags, body }) =>
+        Update: ({ id, title, priority, addTags, removeTags, body, closed }) =>
           rewrite(id, (task) => ({
             info: {
               ...task.info,
               title: title ?? task.info.title,
               priority: priority ?? task.info.priority,
+              closed: closed ?? task.info.closed,
               tags: Array.dedupe([
                 ...task.info.tags.filter((tag) => !removeTags?.includes(tag)),
                 ...(addTags ?? []),
@@ -233,6 +234,13 @@ export function RpcHandlers(root: string) {
             },
             body: body === undefined ? task.body : bodyOf(body),
           })),
+
+        Remove: Effect.fnUntraced(function* ({ ids }) {
+          const files = yield* Effect.forEach(ids, fileOf);
+          yield* Effect.forEach(files, (file) => Effect.orDie(fs.remove(file)), { discard: true });
+
+          return { removed: ids };
+        }),
 
         Close: ({ id }) =>
           rewrite(id, (task) => ({ info: { ...task.info, closed: true }, body: task.body })),

@@ -1,11 +1,11 @@
 import { OpenTui, OpenTuiCommand, OpenTuiSubscription } from "@effect/ui-opentui";
 import { getTreeSitterClient } from "@opentui/core";
-import { Segments, TaskDetail, type TaskInfo } from "@tatr-node/contract";
+import { Segments, TaskDetail, TaskTag, type TaskInfo } from "@tatr-node/contract";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command, Component, Renderer, UiSchema } from "effect/ui";
 
 import { PreviewPlacement } from "../schema.ts";
-import { Editor, TatrService, Terminal } from "../services/index.ts";
+import { Editor, TatrService, Terminal, type TaskChangePatch } from "../services/index.ts";
 import { registerCodeStyles, theme } from "./theme.ts";
 
 // At or above this many columns the preview sits to the right of the list.
@@ -18,12 +18,15 @@ const listShare = 0.45;
 // `scrolloff`. It also brings a segment's header into view with its first task.
 const scrollMargin = 2;
 
+const Notice = Schema.Struct({ text: Schema.String, error: Schema.Boolean });
+
 const TaskBrowserMessage = UiSchema.TaggedEnum({
   Moved: {
     to: Schema.Literals(["next", "previous", "first", "last", "nextSegment", "previousSegment"]),
   },
   PressedOpen: {},
   PressedBack: {},
+  Escaped: {},
   Resized: { width: Schema.Number },
   Placed: { at: PreviewPlacement },
   ScrolledPreview: { by: Schema.Number },
@@ -34,16 +37,24 @@ const TaskBrowserMessage = UiSchema.TaggedEnum({
   RequestedEdit: {},
   Saved: { id: Schema.String, segments: Segments },
   SaveCancelled: {},
-  SaveFailed: { message: Schema.String },
+  Failed: { message: Schema.String },
+  ToggledVisual: {},
+  SelectedSegment: {},
+  ToggledMark: {},
+  RequestedDelete: {},
+  Removed: { removed: Schema.Array(Schema.String), segments: Segments },
+  OpenedCommandLine: {},
+  RanCommand: { line: Schema.String },
+  Applied: { segments: Segments, done: Schema.String },
 });
 
 const Viewport = OpenTui.ref("TaskBrowser.viewport", "scrollbox");
 const Preview = OpenTui.ref("TaskBrowser.preview", "scrollbox");
 const PreviewMarkdown = OpenTui.ref("TaskBrowser.previewMarkdown", "markdown");
+const Selected = OpenTui.ref("TaskBrowser.selected", "box");
 
 // Lines a shift+j/k moves the preview by.
 const previewStep = 3;
-const Selected = OpenTui.ref("TaskBrowser.selected", "box");
 
 /** Colours code in the preview, once the markdown it lives in has rendered. */
 const StyleCode = Command.make("TaskBrowser/StyleCode", {}, () =>
@@ -102,8 +113,8 @@ export class LoadPreview extends Command.Service<LoadPreview>()("TaskBrowser/Loa
   );
 }
 
-const saveFailed = (err: { readonly message: string }) =>
-  Effect.succeed(TaskBrowserMessage.SaveFailed({ message: err.message }));
+const failed = (err: { readonly message: string }) =>
+  Effect.succeed(TaskBrowserMessage.Failed({ message: err.message }));
 
 const draftTemplate = "---\ntitle:\npriority: 50\ntags:\n---\n";
 
@@ -139,10 +150,10 @@ export class CreateTask extends Command.Service<CreateTask>()("TaskBrowser/Creat
         }).pipe(
           Effect.scoped,
           Effect.catchTags({
-            EditorError: saveFailed,
-            TaskParseError: saveFailed,
-            TaskWriteError: saveFailed,
-            ConfigError: saveFailed,
+            EditorError: failed,
+            TaskParseError: failed,
+            TaskWriteError: failed,
+            ConfigError: failed,
           }),
           Effect.orDie,
         );
@@ -170,8 +181,55 @@ export class EditTask extends Command.Service<EditTask>()("TaskBrowser/EditTask"
           yield* terminal.suspended(editor.open(file));
 
           return TaskBrowserMessage.Saved({ id, segments: yield* tatr.segments });
+        }).pipe(Effect.catchTags({ EditorError: failed, TaskNotFound: failed }), Effect.orDie);
+    }),
+  );
+}
+
+/** Deletes tasks, all or none. Tracked by the repo's vcs, so it does not ask. */
+export class RemoveTasks extends Command.Service<RemoveTasks>()("TaskBrowser/RemoveTasks", {
+  args: { ids: Schema.Array(Schema.String) },
+  success: TaskBrowserMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const tatr = yield* TatrService;
+
+      return ({ ids }) =>
+        Effect.gen(function* () {
+          const { removed } = yield* tatr.remove(ids);
+          return TaskBrowserMessage.Removed({ removed, segments: yield* tatr.segments });
+        }).pipe(Effect.catchTag("TaskNotFound", failed), Effect.orDie);
+    }),
+  );
+}
+
+/** One command line change applied to every task it targets, in turn. */
+export class ApplyChange extends Command.Service<ApplyChange>()("TaskBrowser/ApplyChange", {
+  args: {
+    ids: Schema.Array(Schema.String),
+    addTags: Schema.optionalKey(Schema.Array(Schema.String)),
+    removeTags: Schema.optionalKey(Schema.Array(Schema.String)),
+    closed: Schema.optionalKey(Schema.Boolean),
+    done: Schema.String,
+  },
+  success: TaskBrowserMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const tatr = yield* TatrService;
+
+      return ({ ids, done, ...patch }) =>
+        Effect.gen(function* () {
+          yield* Effect.forEach(ids, (id) => tatr.change(id, patch), { discard: true });
+          return TaskBrowserMessage.Applied({ segments: yield* tatr.segments, done });
         }).pipe(
-          Effect.catchTags({ EditorError: saveFailed, TaskNotFound: saveFailed }),
+          Effect.catchTags({
+            TaskNotFound: failed,
+            TaskParseError: failed,
+            TaskWriteError: failed,
+            ConfigError: failed,
+          }),
           Effect.orDie,
         );
     }),
@@ -186,20 +244,25 @@ export const TaskBrowser = OpenTui.component({
     width: Schema.Number,
   }),
   model: Schema.Struct({
-    // Selection is by id so it survives regrouping and resizes.
+    // The cursor, by id so it survives regrouping and resizes.
     selectedId: Schema.NullOr(Schema.String),
     // Only used below the breakpoint, where the preview takes the whole screen.
     screen: Schema.Literals(["list", "preview"]),
     // Where the preview sits from the breakpoint up; hidden falls back to
     // the narrow layout, where `enter` still opens it.
-    placement: Schema.Literals(["right", "bottom", "hidden"]),
+    placement: PreviewPlacement,
     width: Schema.Number,
     preview: Schema.NullOr(TaskDetail),
     previewError: Schema.NullOr(Schema.String),
-    // Reloaded after a create, so a new task shows up without a restart.
+    // Reloaded after anything that writes, so changes show without a restart.
     segments: Segments,
-    // Why the last create or edit did not land, until the next one or a move.
-    notice: Schema.NullOr(Schema.String),
+    // What the last action did or why it failed, until the next one or a move.
+    notice: Schema.NullOr(Notice),
+    // Where `v` started; the range runs from here to the cursor.
+    anchor: Schema.NullOr(Schema.String),
+    // Picked with `space` or a whole segment with `V`, alongside the range.
+    marked: Schema.Array(Schema.String),
+    commandLine: Schema.Boolean,
   }),
   message: TaskBrowserMessage,
 }).make({
@@ -214,6 +277,9 @@ export const TaskBrowser = OpenTui.component({
       previewError: null,
       segments: $.props.segments,
       notice: null,
+      anchor: null,
+      marked: [],
+      commandLine: false,
     });
 
     return selectedId === null ? next : next.run(LoadPreview.make({ id: selectedId }));
@@ -236,6 +302,14 @@ export const TaskBrowser = OpenTui.component({
         : $.evolve({ screen: "preview" as const }),
     // Back on the list the selected row is rendered again, so reveal it.
     PressedBack: ($) => $.evolve({ screen: "list" as const }).run(Reveal.make()),
+    // Backs out of whatever is innermost: the command line, the narrow
+    // preview, then the selection.
+    Escaped: ($) =>
+      $.model.commandLine
+        ? $.evolve({ commandLine: false })
+        : $.model.screen === "preview" && !isSplit($.model.width, $.model.placement)
+          ? $.evolve({ screen: "list" as const }).run(Reveal.make())
+          : $.evolve({ anchor: null, marked: [] }),
     Resized: ($, { width }) => $.evolve({ width }).run(Reveal.make()),
     // Asking for the placement it already has hides the preview.
     Placed: ($, { at }) =>
@@ -262,7 +336,81 @@ export const TaskBrowser = OpenTui.component({
         LoadPreview.make({ id }),
       ),
     SaveCancelled: ($) => $.model,
-    SaveFailed: ($, { message }) => $.evolve({ notice: message }),
+    Failed: ($, { message }) => $.evolve({ notice: { text: message, error: true } }),
+    // A second `v` leaves visual mode but keeps the range, folded into the
+    // marked tasks, so `space` can go on adding to it; `escape` is what clears.
+    ToggledVisual: ($) =>
+      $.model.anchor === null
+        ? $.evolve({ anchor: $.model.selectedId })
+        : $.evolve({ anchor: null, marked: [...selection($.model)] }),
+    // Toggles like `space`: a segment already selected in full is let go. Any
+    // open range is folded in first, as a second `v` would.
+    SelectedSegment: ($) => {
+      const segment = $.model.segments.segments.find((one) =>
+        one.ids.includes($.model.selectedId ?? ""),
+      );
+      if (segment === undefined) return $.model;
+
+      const chosen = selection($.model);
+      const marked = segment.ids.every((id) => chosen.has(id))
+        ? [...chosen].filter((id) => !segment.ids.includes(id))
+        : [...new Set([...chosen, ...segment.ids])];
+
+      return $.evolve({ anchor: null, marked });
+    },
+    ToggledMark: ($) => {
+      const id = $.model.selectedId;
+      if (id === null) return $.model;
+      return $.evolve({
+        marked: $.model.marked.includes(id)
+          ? $.model.marked.filter((one) => one !== id)
+          : [...$.model.marked, id],
+      });
+    },
+    RequestedDelete: ($) => {
+      const ids = targets($.model);
+      return ids.length === 0 ? $.model : $.run(RemoveTasks.make({ ids }));
+    },
+    // The cursor moves on to the first task after the removed ones.
+    Removed: ($, { removed, segments }) => {
+      const id = afterRemoving($.model.segments, segments, removed);
+      const next = $.evolve({
+        segments,
+        selectedId: id,
+        anchor: null,
+        marked: [],
+        preview: null,
+        previewError: null,
+        notice: { text: `Removed ${count(removed.length)}`, error: false },
+      });
+      return id === null ? next : next.run(Reveal.make(), LoadPreview.make({ id }));
+    },
+    OpenedCommandLine: ($) => $.evolve({ commandLine: true, notice: null }),
+    RanCommand: ($, { line }) => {
+      const closed = $.evolve({ commandLine: false });
+      const command = parseCommand(line);
+
+      if (command._tag === "Empty") return closed;
+      if (command._tag === "Quit") return $.run(OpenTuiCommand.quit());
+      if (command._tag === "Invalid") {
+        return $.evolve({ commandLine: false, notice: { text: command.message, error: true } });
+      }
+
+      const ids = targets($.model);
+      return ids.length === 0
+        ? closed
+        : closed.run(
+            ApplyChange.make({
+              ids,
+              ...command.patch,
+              done: `${command.done} ${count(ids.length)}`,
+            }),
+          );
+    },
+    Applied: ($, { segments, done }) =>
+      $.evolve({ segments, anchor: null, marked: [], notice: { text: done, error: false } }).run(
+        Reveal.make(),
+      ),
   },
   subscriptions: () => [
     OpenTuiSubscription.onResize(({ width }) => TaskBrowserMessage.Resized({ width })),
@@ -279,12 +427,19 @@ export const TaskBrowser = OpenTui.component({
       { key: "[", message: TaskBrowserMessage.Moved({ to: "previousSegment" }) },
       { key: "return", message: TaskBrowserMessage.PressedOpen() },
       { key: "l", message: TaskBrowserMessage.PressedOpen() },
-      { key: "escape", message: TaskBrowserMessage.PressedBack() },
+      // Also from inside the command line, which is otherwise left to type in.
+      { key: "escape", whileTyping: true, message: TaskBrowserMessage.Escaped() },
       { key: "h", message: TaskBrowserMessage.PressedBack() },
       { key: "p", shift: false, message: TaskBrowserMessage.Placed({ at: "right" }) },
       { key: "p", shift: true, message: TaskBrowserMessage.Placed({ at: "bottom" }) },
       { key: "c", message: TaskBrowserMessage.RequestedCreate() },
       { key: "e", message: TaskBrowserMessage.RequestedEdit() },
+      { key: "v", shift: false, message: TaskBrowserMessage.ToggledVisual() },
+      { key: "v", shift: true, message: TaskBrowserMessage.SelectedSegment() },
+      { key: "space", message: TaskBrowserMessage.ToggledMark() },
+      { key: "d", message: TaskBrowserMessage.RequestedDelete() },
+      { key: ":", message: TaskBrowserMessage.OpenedCommandLine() },
+      { key: "s", message: TaskBrowserMessage.OpenedCommandLine() },
       { key: "q", message: TaskBrowserMessage.RequestedQuit() },
     ]),
   ],
@@ -294,6 +449,7 @@ export const TaskBrowser = OpenTui.component({
     const below = split && model.placement === "bottom";
     const showList = split || model.screen === "list";
     const showPreview = split || model.screen === "preview";
+    const chosen = selection(model);
     // Columns the list pane gets, and what is left inside its border and the
     // selection marker.
     const listWidth = split && !below ? Math.floor(model.width * listShare) : model.width;
@@ -339,7 +495,13 @@ export const TaskBrowser = OpenTui.component({
               "  ",
             ),
           h.text
-            .style({ fg: theme.text, wrapMode: "none", truncate: true, flexGrow: 1, flexShrink: 1 })
+            .style({
+              fg: chosen.has(id) ? theme.picked : theme.text,
+              wrapMode: "none",
+              truncate: true,
+              flexGrow: 1,
+              flexShrink: 1,
+            })
             .children(isSelected ? h.b(task.title) : task.title),
           showTags
             ? h.text.style({ fg: muted, wrapMode: "none", flexShrink: 0 }).children(tags)
@@ -440,25 +602,52 @@ export const TaskBrowser = OpenTui.component({
       h.span.style({ fg: theme.muted }).children(` ${label}  `),
     ];
 
+    const commandLine = h.box
+      .key("command")
+      .style({ flexDirection: "row", paddingX: 1, flexShrink: 0, height: 1 })
+      .children(
+        h.text.style({ fg: theme.text, flexShrink: 0 }).children(":"),
+        h.input
+          .focused(true)
+          .style({ flexGrow: 1, placeholder: "tag x · untag x · close · open · q" })
+          .on("enter", ({ value }) => TaskBrowserMessage.RanCommand({ line: value })),
+      );
+
     const footer = h.text
+      .key("footer")
       .style({ wrapMode: "none", truncate: true, paddingX: 1, flexShrink: 0 })
       .children(
         ...(model.notice === null
           ? []
-          : [h.span.style({ fg: theme.error }).children(`${model.notice.split("\n")[0]}  `)]),
-        ...keyHint("j/k", "move"),
-        ...keyHint("[/]", "segment"),
-        ...keyHint("g/G", "top/bottom"),
-        ...keyHint("J/K", "scroll preview"),
-        ...keyHint("p/P", "preview right/bottom"),
-        ...keyHint("c", "new"),
-        ...keyHint("e", "edit"),
-        ...(split
-          ? []
-          : model.screen === "list"
-            ? keyHint("enter", "open")
-            : keyHint("esc", "back")),
-        ...keyHint("q", "quit"),
+          : [
+              h.span
+                .style({ fg: model.notice.error ? theme.error : theme.muted })
+                .children(`${model.notice.text.split("\n")[0]}  `),
+            ]),
+        ...(model.anchor !== null || chosen.size > 0
+          ? [
+              h.b.style({ fg: theme.picked }).children(model.anchor === null ? "SELECT" : "VISUAL"),
+              h.span.style({ fg: theme.muted }).children(` ${chosen.size}  `),
+              ...keyHint("d", "delete"),
+              ...keyHint(":", "command"),
+              ...keyHint("esc", "clear"),
+            ]
+          : [
+              ...keyHint("j/k", "move"),
+              ...keyHint("[/]", "segment"),
+              ...keyHint("J/K", "scroll preview"),
+              ...keyHint("p/P", "preview"),
+              ...keyHint("v/V/space", "select"),
+              ...keyHint("c", "new"),
+              ...keyHint("e", "edit"),
+              ...keyHint(":", "command"),
+              ...(split
+                ? []
+                : model.screen === "list"
+                  ? keyHint("enter", "open")
+                  : keyHint("esc", "back")),
+              ...keyHint("q", "quit"),
+            ]),
       );
 
     const header = h.text
@@ -475,7 +664,7 @@ export const TaskBrowser = OpenTui.component({
         h.box
           .style({ flexDirection: below ? "column" : "row", ...fill })
           .children(showList ? listPane : null, showPreview ? previewPane : null),
-        footer,
+        model.commandLine ? commandLine : footer,
       );
   },
 });
@@ -485,8 +674,10 @@ export const TaskBrowser = OpenTui.component({
  * a long list would otherwise push the preview over the footer. */
 const fill = { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0 } as const;
 
-const isSplit = (width: number, placement: "right" | "bottom" | "hidden") =>
+const isSplit = (width: number, placement: PreviewPlacement) =>
   width >= splitBreakpoint && placement !== "hidden";
+
+const count = (n: number) => (n === 1 ? "1 task" : `${n} tasks`);
 
 const metaLine = (info: TaskInfo) =>
   [
@@ -494,6 +685,89 @@ const metaLine = (info: TaskInfo) =>
     ...(info.tags.length > 0 ? [info.tags.join(", ")] : []),
     ...(info.closed ? ["closed"] : []),
   ].join("  ·  ");
+
+type Command =
+  | { readonly _tag: "Empty" }
+  | { readonly _tag: "Quit" }
+  | { readonly _tag: "Invalid"; readonly message: string }
+  | { readonly _tag: "Change"; readonly patch: TaskChangePatch; readonly done: string };
+
+/** A command line, read as a vim one is: a name and the words after it. */
+const parseCommand = (line: string): Command => {
+  const [name, ...words] = line.trim().split(/\s+/).filter(Boolean);
+
+  switch (name) {
+    case undefined:
+      return { _tag: "Empty" };
+    case "q":
+    case "quit":
+      return { _tag: "Quit" };
+    case "close":
+      return { _tag: "Change", patch: { closed: true }, done: "Closed" };
+    case "open":
+    case "reopen":
+      return { _tag: "Change", patch: { closed: false }, done: "Reopened" };
+    case "tag":
+    case "untag": {
+      const tags = words.map((word) => Schema.decodeUnknownOption(TaskTag)(word));
+      const bad = words.filter((_, i) => Option.isNone(tags[i]!));
+
+      if (words.length === 0) return { _tag: "Invalid", message: `:${name} needs a tag` };
+      if (bad.length > 0) return { _tag: "Invalid", message: `Not a tag: ${bad.join(", ")}` };
+
+      const valid = tags.flatMap((tag) => (Option.isSome(tag) ? [tag.value] : []));
+      return name === "tag"
+        ? { _tag: "Change", patch: { addTags: valid }, done: `Tagged ${valid.join(" ")} on` }
+        : { _tag: "Change", patch: { removeTags: valid }, done: `Untagged ${valid.join(" ")} on` };
+    }
+    default:
+      return { _tag: "Invalid", message: `Not a command: ${name}` };
+  }
+};
+
+interface SelectionState {
+  readonly segments: Segments;
+  readonly selectedId: string | null;
+  readonly anchor: string | null;
+  readonly marked: ReadonlyArray<string>;
+}
+
+/** The marked tasks and the visual range, together. */
+const selection = ({ segments, selectedId, anchor, marked }: SelectionState) => {
+  const all = ordered(segments);
+  const from = anchor === null ? -1 : all.indexOf(anchor);
+  const to = all.indexOf(selectedId ?? "");
+  const range =
+    from === -1 || to === -1 ? [] : all.slice(Math.min(from, to), Math.max(from, to) + 1);
+  return new Set([...marked, ...range]);
+};
+
+/** What an action applies to: the selection, or the cursor when there is none,
+ * the way a vim command takes a range or the current line. */
+const targets = (state: SelectionState) => {
+  const chosen = selection(state);
+  return chosen.size > 0
+    ? ordered(state.segments).filter((id) => chosen.has(id))
+    : state.selectedId === null
+      ? []
+      : [state.selectedId];
+};
+
+/** The first task still there after the last removed one, or else before it. */
+const afterRemoving = (before: Segments, after: Segments, removed: ReadonlyArray<string>) => {
+  const left = new Set(ordered(after));
+  const all = ordered(before);
+  const last = Math.max(...removed.map((id) => all.indexOf(id)));
+  return (
+    all.slice(last + 1).find((id) => left.has(id)) ??
+    all
+      .slice(0, last)
+      .reverse()
+      .find((id) => left.has(id)) ??
+    ordered(after)[0] ??
+    null
+  );
+};
 
 // Every id in display order: segment by segment, each in the repo's order.
 const ordered = (segments: Segments) => segments.segments.flatMap((segment) => segment.ids);

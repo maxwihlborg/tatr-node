@@ -13,6 +13,8 @@ export const theme = {
   // The unique tail of an id, the yellow `tatr ls` uses.
   unique: RGBA.fromIndex(3),
   error: RGBA.fromIndex(1),
+  // Titles of the tasks a `v`, `V` or `x` selection takes in.
+  picked: RGBA.fromIndex(5),
 };
 
 /**

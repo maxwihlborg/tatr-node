@@ -54,18 +54,29 @@ part that names the task highlighted.
 
 ## Keys
 
-| Key           | Action                              |
-| ------------- | ----------------------------------- |
-| `j` / `k`     | Move the selection                  |
-| `g` / `G`     | First and last task                 |
-| `[` / `]`     | Previous and next segment           |
-| `J` / `K`     | Scroll the preview                  |
-| `p` / `P`     | Preview on the right, at the bottom |
-| `c`           | Write a new task in `$EDITOR`       |
-| `e`           | Edit the selected task in `$EDITOR` |
-| `enter` / `l` | Open the preview, below 100 columns |
-| `esc` / `h`   | Back to the list                    |
-| `q`           | Quit                                |
+| Key           | Action                                     |
+| ------------- | ------------------------------------------ |
+| `j` / `k`     | Move the cursor                            |
+| `g` / `G`     | First and last task                        |
+| `[` / `]`     | Previous and next segment                  |
+| `J` / `K`     | Scroll the preview                         |
+| `p` / `P`     | Preview on the right, at the bottom        |
+| `c`           | Write a new task in `$EDITOR`              |
+| `e`           | Edit the task under the cursor             |
+| `v`           | Select a range; `v` again keeps it         |
+| `V`           | Select the whole segment, again to let go  |
+| `space`       | Select or unselect one task                |
+| `d`           | Delete the selection                       |
+| `:` / `s`     | Command line                               |
+| `enter` / `l` | Open the preview, below 100 columns        |
+| `esc`         | Back out: command line, preview, selection |
+| `h`           | Back to the list                           |
+| `q`           | Quit                                       |
+
+`d` and the command line act on the selection, shown in magenta, or on the task
+under the cursor when nothing is selected. Deleting does not ask: the task files
+are in your repo, so version control can bring them back. The command line takes
+`:tag <tags>`, `:untag <tags>`, `:close`, `:open` and `:q`.
 
 From 100 columns up the preview sits beside the list, on the right or below it,
 or starts hidden, as `preview: right | bottom | hidden` in the `tui` section

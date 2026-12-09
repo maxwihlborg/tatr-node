@@ -11,6 +11,13 @@ export class TuiConfigError extends Data.TaggedError("TuiConfigError")<{
   }
 }
 
+/** What a command line action changes on a task; left out is left alone. */
+export interface TaskChangePatch {
+  readonly addTags?: ReadonlyArray<string>;
+  readonly removeTags?: ReadonlyArray<string>;
+  readonly closed?: boolean;
+}
+
 export class TatrService extends Context.Service<TatrService>()("@tatr/tui/TatrService", {
   make: Effect.gen(function* () {
     const client = yield* TatrClient;
@@ -43,7 +50,15 @@ export class TatrService extends Context.Service<TatrService>()("@tatr/tui/TatrS
       return client.CreateFromText({ text });
     }
 
-    return { config, segments, get, createFromText, locate };
+    function remove(ids: ReadonlyArray<string>) {
+      return client.Remove({ ids });
+    }
+
+    function change(id: string, patch: TaskChangePatch) {
+      return client.Update({ id, ...patch });
+    }
+
+    return { config, segments, get, createFromText, locate, remove, change };
   }),
 }) {
   static layer = Layer.effect(this, this.make);
