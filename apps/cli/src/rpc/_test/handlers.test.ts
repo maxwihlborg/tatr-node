@@ -35,11 +35,20 @@ const run = <A, E>(
   effect: Effect.Effect<A, E, FileSystem.FileSystem | import("effect").Scope.Scope>,
 ) => effect.pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
-const segment = (name: string, match?: string, status: "open" | "closed" | "all" = "open") => ({
+type Status = "open" | "closed" | "all";
+
+const segment = (name: string, match?: string, status?: Status) => ({
   name,
   match: Option.fromUndefinedOr(match),
-  status,
+  status: Option.fromUndefinedOr(status),
 });
+
+/** A View payload: open tasks unless said otherwise, no filter. */
+const view = (
+  payload: { segments: ReadonlyArray<ReturnType<typeof segment>> },
+  filter?: string,
+  status: Status = "open",
+) => ({ filter: Option.fromUndefinedOr(filter), status, sections: payload.segments });
 
 /** Names, and the titles in each, as the tui would list them. */
 const titlesOf = (result: Segments) =>
@@ -70,9 +79,11 @@ describe("segments", () => {
         yield* client.Create({ title: "scoped", tags: ["scope"] });
         yield* client.Create({ title: "loose" });
 
-        const result = yield* client.Segment({
-          segments: [segment("Review", ".review"), segment("Todo", ".scope"), segment("Backlog")],
-        });
+        const result = yield* client.View(
+          view({
+            segments: [segment("Review", ".review"), segment("Todo", ".scope"), segment("Backlog")],
+          }),
+        );
 
         expect(titlesOf(result)).toEqual([
           ["Review", ["review high", "review low"]],
@@ -91,10 +102,12 @@ describe("segments", () => {
         const { id } = yield* client.Create({ title: "finished", tags: ["review"] });
         yield* client.Close({ id });
 
-        const open = yield* client.Segment({ segments: [segment("Review", ".review")] });
-        const done = yield* client.Segment({
-          segments: [segment("Review", ".review"), segment("Done", undefined, "closed")],
-        });
+        const open = yield* client.View(view({ segments: [segment("Review", ".review")] }));
+        const done = yield* client.View(
+          view({
+            segments: [segment("Review", ".review"), segment("Done", undefined, "closed")],
+          }),
+        );
 
         expect(titlesOf(open)).toEqual([["Review", []]]);
         expect(Object.keys(open.tasks)).toEqual([]);
@@ -115,10 +128,64 @@ describe("segments", () => {
         const closed = yield* client.Create({ title: "closed" });
         yield* client.Close(closed);
 
-        const result = yield* client.Segment({ segments: [segment("All")] });
+        const result = yield* client.View(view({ segments: [segment("All")] }));
         const expected = shortestUniqueSuffixes([a.id, b.id, closed.id]);
 
         expect(result.unique).toEqual({ [a.id]: expected.get(a.id), [b.id]: expected.get(b.id) });
+      }),
+    ),
+  );
+
+  it.effect("takes only what the view's filter and status pass", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        yield* client.Create({ title: "kept", tags: ["scope"] });
+        yield* client.Create({ title: "archived", tags: ["scope", "archived"] });
+        const { id } = yield* client.Create({ title: "closed", tags: ["scope"] });
+        yield* client.Close({ id });
+
+        const open = yield* client.View(
+          view({ segments: [segment("Scope", ".scope")] }, "not .archived"),
+        );
+        const all = yield* client.View(
+          view({ segments: [segment("Scope", ".scope")] }, "not .archived", "all"),
+        );
+
+        expect(titlesOf(open)).toEqual([["Scope", ["kept"]]]);
+        expect(titlesOf(all)).toEqual([["Scope", ["closed", "kept"]]]);
+      }),
+    ),
+  );
+
+  it.effect("lets a section's status override the view's", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        yield* client.Create({ title: "open one" });
+        const { id } = yield* client.Create({ title: "done one" });
+        yield* client.Close({ id });
+
+        const result = yield* client.View(
+          view({ segments: [segment("Open"), segment("Done", undefined, "closed")] }),
+        );
+
+        expect(titlesOf(result)).toEqual([
+          ["Open", ["open one"]],
+          ["Done", ["done one"]],
+        ]);
+      }),
+    ),
+  );
+
+  it.effect("reports a filter that does not parse without naming a segment", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const err = yield* Effect.flip(client.View(view({ segments: [segment("All")] }, "((")));
+
+        expect(err._tag).toBe("InvalidQuery");
+        expect(err.segment).toBeUndefined();
       }),
     ),
   );
@@ -128,7 +195,7 @@ describe("segments", () => {
       Effect.gen(function* () {
         const { client } = yield* clientInRepo();
         const err = yield* Effect.flip(
-          client.Segment({ segments: [segment("Fine", ".ok"), segment("Broken", "((")] }),
+          client.View(view({ segments: [segment("Fine", ".ok"), segment("Broken", "((")] })),
         );
 
         expect(err._tag).toBe("InvalidQuery");

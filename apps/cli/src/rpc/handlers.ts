@@ -126,7 +126,20 @@ export function RpcHandlers(root: string) {
           );
         }),
 
-        Segment: Effect.fnUntraced(function* ({ segments }) {
+        View: Effect.fnUntraced(function* ({ filter, status, sections: segments }) {
+          // A broken filter is reported without a segment, which names the view's.
+          const passes = yield* Option.match(filter, {
+            onNone: () => Effect.succeed<(task: Task) => boolean>(() => true),
+            onSome: (query) =>
+              Query.compileQuery(query).pipe(
+                Effect.map((ops) => Query.filter(ops)),
+                Effect.catchTag(
+                  "CompileError",
+                  (err) => new InvalidQuery({ query, message: err.message }),
+                ),
+              ),
+          });
+
           const matchers = yield* Effect.forEach(segments, (segment) =>
             Option.match(segment.match, {
               onNone: () => Effect.succeed<(task: Task) => boolean>(() => true),
@@ -145,9 +158,13 @@ export function RpcHandlers(root: string) {
           const ids = segments.map((): Array<string> => []);
           const tasks: Record<string, WireInfo> = {};
 
-          for (const task of yield* listSorted()) {
+          for (const task of yield* listSorted(passes)) {
             const index = segments.findIndex(
-              (segment, i) => statusAllows(segment.status, task.info.closed) && matchers[i]!(task),
+              (segment, i) =>
+                statusAllows(
+                  Option.getOrElse(segment.status, () => status),
+                  task.info.closed,
+                ) && matchers[i]!(task),
             );
 
             if (index !== -1) {

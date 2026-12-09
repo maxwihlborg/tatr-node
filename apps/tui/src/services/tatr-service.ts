@@ -1,3 +1,4 @@
+import type { ViewDef } from "@tatr-node/contract";
 import { pipe, Context, Data, Effect, Layer, Schema } from "effect";
 
 import { TuiConfig } from "../schema.ts";
@@ -35,9 +36,11 @@ export class TatrService extends Context.Service<TatrService>()("@tatr/tui/TatrS
       ),
     );
 
-    /** The repo's tasks grouped the way its config asks, each segment in the
-     * order the repo lists them. */
-    const segments = Effect.flatMap(config, ({ segments }) => client.Segment({ segments }));
+    /** The tasks a view shows, grouped into its sections, each in the order the
+     * repo lists them. */
+    function view(view: ViewDef) {
+      return client.View({ filter: view.filter, status: view.status, sections: view.sections });
+    }
 
     function get(id: string) {
       return client.Get({ id });
@@ -59,7 +62,7 @@ export class TatrService extends Context.Service<TatrService>()("@tatr/tui/TatrS
       return client.Update({ id, ...patch });
     }
 
-    return { config, segments, get, createFromText, locate, remove, change };
+    return { config, view, get, createFromText, locate, remove, change };
   }),
 }) {
   static layer = Layer.effect(this, this.make);

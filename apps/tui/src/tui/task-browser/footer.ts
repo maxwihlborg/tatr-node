@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 
 import { theme } from "../theme.ts";
-import { Notice } from "./model.ts";
+import { Notice, SelectionMode } from "./model.ts";
 
 /** The bottom line: the last notice, then what the keys do in the current mode. */
 export const Footer = OpenTui.component({
@@ -11,8 +11,10 @@ export const Footer = OpenTui.component({
   props: Schema.Struct({
     notice: Schema.NullOr(Notice),
     // `visual` while a `v` range is open, `select` once something is kept.
-    mode: Schema.Literals(["normal", "visual", "select"]),
+    mode: SelectionMode,
     chosen: Schema.Number,
+    // More than one view adds the hint for switching between them.
+    views: Schema.Number,
     // Only the narrow layout switches screens, so only it hints at `enter`.
     screen: Schema.NullOr(Schema.Literals(["list", "preview"])),
   }),
@@ -22,7 +24,7 @@ export const Footer = OpenTui.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const { notice, mode, chosen, screen } = h.props;
+    const { notice, mode, chosen, views, screen } = h.props;
 
     const hint = (key: string, label: string) => [
       h.span.style({ fg: theme.text }).children(key),
@@ -49,6 +51,7 @@ export const Footer = OpenTui.component({
             ]
           : [
               ...hint("j/k", "move"),
+              ...(views > 1 ? hint("tab", "view") : []),
               ...hint("[/]", "segment"),
               ...hint("J/K", "scroll preview"),
               ...hint("p/P", "preview"),

@@ -26,53 +26,66 @@ tatr-tui -C ~/code/other-repo
 tatr-tui handshake            # what the cli on $PATH answers with
 ```
 
-## Segments
+## Views
 
-Tasks are grouped into segments, set in the `tui` section of
-`tatr.config.yaml`:
+Views are set in the `tui` section of `tatr.config.yaml`. Each one picks its
+tasks with `filter` and `status`, and groups them into `sections`:
 
 ```yaml
 tui:
-  segments:
-    - name: In Progress
-      match: .active
-    - name: Todo
-      match: .scope
-    - name: Backlog
+  views:
+    - name: Tasks
+      filter: not .archived
+      status: open
+      sections:
+        - name: In Progress
+          match: .active
+        - name: Todo
+          match: .scope
+        - name: Backlog
     - name: Done
       status: closed
+    - name: Archived
+      filter: .archived
 ```
 
-`match` is a query in the same language `tatr ls` takes, and `status` is
-`open`, `closed` or `all`, open when left out. A task lands in the first segment
-that takes it, so a segment without a `match` placed last collects everything
-left over; one no segment takes is not shown. Without a `tui` section, every
-open task is a single segment.
+`filter` and `match` are queries in the same language `tatr ls` takes, so a tag
+is written with its dot. `status` is `open`, `closed` or `all`, and a view
+without one shows all of them. A section can give its own `status`, which
+replaces the view's. A task lands in the first section that takes it, so a
+section without a `match` placed last collects everything left over; one no
+section takes is not shown. A view without sections is one list.
+
+`tab` and `shift+tab` step through the views, and `1` to `9` jump to one. Each
+view keeps its own cursor.
+
+Without `views`, every open task is a single list.
 
 Ids are shown the way `tatr ls` shows them, with the shared head greyed and the
 part that names the task highlighted.
 
 ## Keys
 
-| Key           | Action                                     |
-| ------------- | ------------------------------------------ |
-| `j` / `k`     | Move the cursor                            |
-| `g` / `G`     | First and last task                        |
-| `[` / `]`     | Previous and next segment                  |
-| `J` / `K`     | Scroll the preview                         |
-| `p` / `P`     | Preview on the right, at the bottom        |
-| `c`           | Write a new task in `$EDITOR`              |
-| `e`           | Edit the task under the cursor             |
-| `v`           | Select a range; `v` again keeps it         |
-| `V`           | Select the whole segment, again to let go  |
-| `space`       | Select or unselect one task                |
-| `d`           | Delete the selection                       |
-| `:` / `s`     | Command line                               |
-| `t` / `u`     | Command line with `tag` / `untag` typed    |
-| `enter` / `l` | Open the preview, below 100 columns        |
-| `esc`         | Back out: command line, preview, selection |
-| `h`           | Back to the list                           |
-| `q`           | Quit                                       |
+| Key             | Action                                     |
+| --------------- | ------------------------------------------ |
+| `j` / `k`       | Move the cursor                            |
+| `g` / `G`       | First and last task                        |
+| `[` / `]`       | Previous and next section                  |
+| `tab` / `1`–`9` | Next view, or the one numbered             |
+| `J` / `K`       | Scroll the preview                         |
+| `p` / `P`       | Preview on the right, at the bottom        |
+| `c`             | Write a new task in `$EDITOR`              |
+| `e`             | Edit the task under the cursor             |
+| `v`             | Select a range; `v` again keeps it         |
+| `V`             | Select the whole segment, again to let go  |
+| `space`         | Select or unselect one task                |
+| `d`             | Delete the selection                       |
+| `:` / `s`       | Command line                               |
+| `t` / `u`       | Command line with `tag` / `untag` typed    |
+| `enter` / `l`   | Open the preview, below 100 columns        |
+| `esc`           | Back out: command line, preview, selection |
+| `h`             | Back to the list                           |
+| `q`             | Quit                                       |
 
 The mouse works too: clicking a task moves the cursor to it, and the wheel
 scrolls the list and the preview.

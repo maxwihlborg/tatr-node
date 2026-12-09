@@ -9,11 +9,14 @@ autoTags:
   plugin: nvim
 tui:
   preview: bottom
-  segments:
-    - name: In Progress
-      match: .active
-    - name: Todo
-      match: .scope
-    - name: Backlog
+  views:
+    - name: Tasks
+      status: open
+      sections:
+        - name: In Progress
+          match: .active
+        - name: Todo
+          match: .scope
+        - name: Backlog
     - name: Done
       status: closed

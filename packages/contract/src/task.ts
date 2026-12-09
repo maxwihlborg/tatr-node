@@ -42,14 +42,24 @@ export class TaskDetail extends Schema.Opaque<TaskDetail>()(
 export const TaskStatus = Schema.Literals(["open", "closed", "all"]);
 export type TaskStatus = typeof TaskStatus.Type;
 
-/** A named query. Without `match` it takes every task its status allows. Spelled
- * the way a front end's config writes it, so one schema reads both. */
+/** A named query. Without `match` it takes every task its status allows; its own
+ * `status` overrides the view's rather than narrowing it. Spelled the way a
+ * front end's config writes it, so one schema reads both. */
 export const SegmentDef = Schema.Struct({
   name: Schema.String,
   match: Schema.OptionFromOptionalNullOr(Schema.String),
-  status: TaskStatus.pipe(Schema.withDecodingDefault(Effect.succeed("open" as const))),
+  status: Schema.OptionFromOptionalNullOr(TaskStatus),
 });
 export type SegmentDef = typeof SegmentDef.Type;
+
+/** Which tasks to show, by `filter` and `status`, and how to group them. */
+export const ViewDef = Schema.Struct({
+  name: Schema.String,
+  filter: Schema.OptionFromOptionalNullOr(Schema.String),
+  status: TaskStatus.pipe(Schema.withDecodingDefault(Effect.succeed("all" as const))),
+  sections: Schema.Array(SegmentDef).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+});
+export type ViewDef = typeof ViewDef.Type;
 
 /** Each task lands in the first segment that takes it, and one taken by none is
  * left out. Keyed by id, so a later patch of it touches one entry rather than

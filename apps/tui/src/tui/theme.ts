@@ -5,6 +5,7 @@ import { RGBA, type StyleDefinitionInput, type SyntaxStyle } from "@opentui/core
 // such as "red" would not: OpenTUI maps those to fixed CSS hex values.
 export const theme = {
   text: RGBA.defaultForeground(),
+  background: RGBA.defaultBackground(),
   muted: RGBA.fromIndex(8),
   accent: RGBA.fromIndex(4),
   selectedBg: RGBA.fromIndex(8),

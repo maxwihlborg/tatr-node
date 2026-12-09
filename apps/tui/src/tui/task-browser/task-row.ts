@@ -4,7 +4,6 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 
 import { theme } from "../theme.ts";
-import { Selected } from "./model.ts";
 
 const TaskRowMessage = UiSchema.TaggedEnum({ Pressed: {} });
 export const TaskRowEvents = UiSchema.TaggedEnum({ Clicked: {} });
@@ -43,7 +42,7 @@ export const TaskRow = OpenTui.component({
 
     // A box rather than one text, so the cursor's background spans the pane:
     // the title takes what is left and pushes the tags to the edge.
-    const box = h.box
+    return h.box
       .on("mousedown", TaskRowMessage.Pressed())
       .style({
         flexDirection: "row",
@@ -74,7 +73,5 @@ export const TaskRow = OpenTui.component({
           ? h.text.style({ fg: muted, wrapMode: "none", flexShrink: 0 }).children(tags)
           : null,
       );
-
-    return cursor ? box.ref(Selected) : box;
   },
 });

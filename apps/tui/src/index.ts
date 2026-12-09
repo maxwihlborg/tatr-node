@@ -25,12 +25,6 @@ const program = pipe(
       case "IncompatibleTatr":
       case "TuiConfigError":
         return abort(err.message);
-      case "InvalidQuery":
-        return abort(
-          err.segment === undefined
-            ? err.message
-            : `The match of segment ${err.segment} does not parse\n\n${err.message}`,
-        );
     }
     return Effect.die(err);
   }),

@@ -1,5 +1,5 @@
 import { OpenTui } from "@effect/ui-opentui";
-import { Segments, TaskDetail } from "@tatr-node/contract";
+import { Segments, TaskDetail, ViewDef } from "@tatr-node/contract";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command, Component, Renderer, UiSchema } from "effect/ui";
 
@@ -11,11 +11,35 @@ import { scrollMargin } from "./layout.ts";
 /** What the last action did or why it failed, shown in the footer. */
 export const Notice = Schema.Struct({ text: Schema.String, error: Schema.Boolean });
 
+/** `visual` while a `v` range is open, `select` once something is kept. */
+export const SelectionMode = Schema.Literals(["normal", "visual", "select"]);
+
+/** What the browser asks of the view on screen, through a prop: `seq` changes
+ * with every request, so asking for the same thing twice still lands. */
+export const ViewRequest = Schema.Struct({
+  seq: Schema.Number,
+  action: Schema.TaggedUnion({
+    Apply: {
+      addTags: Schema.optionalKey(Schema.Array(Schema.String)),
+      removeTags: Schema.optionalKey(Schema.Array(Schema.String)),
+      closed: Schema.optionalKey(Schema.Boolean),
+      priority: Schema.optionalKey(Schema.Int),
+      done: Schema.String,
+    },
+    Delete: {},
+    Reload: { select: Schema.NullOr(Schema.String) },
+    Clear: {},
+  }),
+});
+export type ViewRequest = typeof ViewRequest.Type;
+
 export const TaskBrowserMessage = UiSchema.TaggedEnum({
-  Clicked: { id: Schema.String },
-  Moved: {
-    to: Schema.Literals(["next", "previous", "first", "last", "nextSegment", "previousSegment"]),
-  },
+  SwitchedView: { by: Schema.Number },
+  ChoseView: { index: Schema.Number },
+  CursorMoved: { id: Schema.NullOr(Schema.String) },
+  SelectionChanged: { mode: SelectionMode, count: Schema.Number },
+  Noticed: { notice: Notice },
+  Retagged: { tags: Schema.Array(Schema.String) },
   PressedOpen: {},
   PressedBack: {},
   Escaped: {},
@@ -27,17 +51,27 @@ export const TaskBrowserMessage = UiSchema.TaggedEnum({
   PreviewFailed: { id: Schema.String, message: Schema.String },
   RequestedCreate: {},
   RequestedEdit: {},
-  Saved: { id: Schema.String, segments: Segments },
+  Saved: { id: Schema.String },
   SaveCancelled: {},
   Failed: { message: Schema.String },
+  OpenedCommandLine: { text: Schema.String },
+  RanCommand: { line: Schema.String },
+});
+
+export const TaskViewMessage = UiSchema.TaggedEnum({
+  Moved: {
+    to: Schema.Literals(["next", "previous", "first", "last", "nextSegment", "previousSegment"]),
+  },
+  Clicked: { id: Schema.String },
   ToggledVisual: {},
   SelectedSegment: {},
   ToggledMark: {},
   RequestedDelete: {},
+  Requested: { request: ViewRequest },
+  Loaded: { segments: Segments, select: Schema.NullOr(Schema.String) },
   Removed: { removed: Schema.Array(Schema.String), segments: Segments },
-  OpenedCommandLine: { text: Schema.String },
-  RanCommand: { line: Schema.String },
   Applied: { segments: Segments, done: Schema.String },
+  Failed: { message: Schema.String },
 });
 
 export const Viewport = OpenTui.ref("TaskBrowser.viewport", "scrollbox");
@@ -135,7 +169,7 @@ export class CreateTask extends Command.Service<CreateTask>()("TaskBrowser/Creat
           }
 
           const { id } = yield* tatr.createFromText(text);
-          return TaskBrowserMessage.Saved({ id, segments: yield* tatr.segments });
+          return TaskBrowserMessage.Saved({ id });
         }).pipe(
           Effect.scoped,
           Effect.catchTags({
@@ -160,35 +194,69 @@ export class EditTask extends Command.Service<EditTask>()("TaskBrowser/EditTask"
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const tatr = yield* TatrService;
       const terminal = yield* Terminal;
       const editor = yield* Editor;
+      const tatr = yield* TatrService;
 
       return ({ id }) =>
         Effect.gen(function* () {
           const { file } = yield* tatr.locate(id);
           yield* terminal.suspended(editor.open(file));
 
-          return TaskBrowserMessage.Saved({ id, segments: yield* tatr.segments });
+          return TaskBrowserMessage.Saved({ id });
         }).pipe(Effect.catchTags({ EditorError: failed, TaskNotFound: failed }), Effect.orDie);
+    }),
+  );
+}
+
+const viewFailed = (view: ViewDef) => (err: { readonly message: string }) =>
+  Effect.succeed(TaskViewMessage.Failed({ message: `View ${view.name}: ${err.message}` }));
+
+/** A view's tasks, grouped into its sections. Switching views or reloading
+ * interrupts a load still running. */
+export class LoadView extends Command.Service<LoadView>()("TaskBrowser/LoadView", {
+  args: { view: ViewDef, select: Schema.NullOr(Schema.String) },
+  success: TaskViewMessage,
+  mode: "switch",
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const tatr = yield* TatrService;
+
+      return ({ view, select }) =>
+        tatr.view(view).pipe(
+          Effect.map((segments) => TaskViewMessage.Loaded({ segments, select })),
+          Effect.catchTag("InvalidQuery", (err) =>
+            viewFailed(view)({
+              message:
+                err.segment === undefined
+                  ? `filter does not parse: ${err.message}`
+                  : `match of ${err.segment} does not parse: ${err.message}`,
+            }),
+          ),
+          Effect.orDie,
+        );
     }),
   );
 }
 
 /** Deletes tasks, all or none. Tracked by the repo's vcs, so it does not ask. */
 export class RemoveTasks extends Command.Service<RemoveTasks>()("TaskBrowser/RemoveTasks", {
-  args: { ids: Schema.Array(Schema.String) },
-  success: TaskBrowserMessage,
+  args: { view: ViewDef, ids: Schema.Array(Schema.String) },
+  success: TaskViewMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const tatr = yield* TatrService;
 
-      return ({ ids }) =>
+      return ({ view, ids }) =>
         Effect.gen(function* () {
           const { removed } = yield* tatr.remove(ids);
-          return TaskBrowserMessage.Removed({ removed, segments: yield* tatr.segments });
-        }).pipe(Effect.catchTag("TaskNotFound", failed), Effect.orDie);
+          return TaskViewMessage.Removed({ removed, segments: yield* tatr.view(view) });
+        }).pipe(
+          Effect.catchTags({ TaskNotFound: viewFailed(view), InvalidQuery: viewFailed(view) }),
+          Effect.orDie,
+        );
     }),
   );
 }
@@ -196,6 +264,7 @@ export class RemoveTasks extends Command.Service<RemoveTasks>()("TaskBrowser/Rem
 /** One command line change applied to every task it targets, in turn. */
 export class ApplyChange extends Command.Service<ApplyChange>()("TaskBrowser/ApplyChange", {
   args: {
+    view: ViewDef,
     ids: Schema.Array(Schema.String),
     addTags: Schema.optionalKey(Schema.Array(Schema.String)),
     removeTags: Schema.optionalKey(Schema.Array(Schema.String)),
@@ -203,22 +272,23 @@ export class ApplyChange extends Command.Service<ApplyChange>()("TaskBrowser/App
     priority: Schema.optionalKey(Schema.Int),
     done: Schema.String,
   },
-  success: TaskBrowserMessage,
+  success: TaskViewMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const tatr = yield* TatrService;
 
-      return ({ ids, done, ...patch }) =>
+      return ({ view, ids, done, ...patch }) =>
         Effect.gen(function* () {
           yield* Effect.forEach(ids, (id) => tatr.change(id, patch), { discard: true });
-          return TaskBrowserMessage.Applied({ segments: yield* tatr.segments, done });
+          return TaskViewMessage.Applied({ segments: yield* tatr.view(view), done });
         }).pipe(
           Effect.catchTags({
-            TaskNotFound: failed,
-            TaskParseError: failed,
-            TaskWriteError: failed,
-            ConfigError: failed,
+            TaskNotFound: viewFailed(view),
+            TaskParseError: viewFailed(view),
+            TaskWriteError: viewFailed(view),
+            ConfigError: viewFailed(view),
+            InvalidQuery: viewFailed(view),
           }),
           Effect.orDie,
         );

@@ -7,7 +7,7 @@ export class ContractVersion extends Schema.Opaque<ContractVersion>()(
   }),
 ) {}
 
-export const contractVersion = ContractVersion.make({ major: 1, minor: 0 });
+export const contractVersion = ContractVersion.make({ major: 2, minor: 0 });
 
 /** Minors only ever add, so a server serves any client of its major that was
  * built against the same minor or an older one. */
