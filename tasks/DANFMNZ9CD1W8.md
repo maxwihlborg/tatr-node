@@ -1,6 +1,6 @@
 ---
 title: Close task code action
-priority: 60
+priority: 80
 tags: cli, lsp
 ---
 

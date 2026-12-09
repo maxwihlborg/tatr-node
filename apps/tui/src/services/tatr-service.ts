@@ -16,6 +16,7 @@ export interface TaskChangePatch {
   readonly addTags?: ReadonlyArray<string>;
   readonly removeTags?: ReadonlyArray<string>;
   readonly closed?: boolean;
+  readonly priority?: number;
 }
 
 export class TatrService extends Context.Service<TatrService>()("@tatr/tui/TatrService", {

@@ -68,6 +68,7 @@ part that names the task highlighted.
 | `space`       | Select or unselect one task                |
 | `d`           | Delete the selection                       |
 | `:` / `s`     | Command line                               |
+| `t` / `u`     | Command line with `tag` / `untag` typed    |
 | `enter` / `l` | Open the preview, below 100 columns        |
 | `esc`         | Back out: command line, preview, selection |
 | `h`           | Back to the list                           |
@@ -76,7 +77,11 @@ part that names the task highlighted.
 `d` and the command line act on the selection, shown in magenta, or on the task
 under the cursor when nothing is selected. Deleting does not ask: the task files
 are in your repo, so version control can bring them back. The command line takes
-`:tag <tags>`, `:untag <tags>`, `:close`, `:open` and `:q`.
+`:tag <tags>`, `:untag <tags>`, `:priority <n>`, `:close`, `:open`, `:delete` (as `d`) and `:quit`. As in vim, any
+prefix only one command starts with will do, so `:t bug` tags and `:q` quits.
+`tab` completes the command and, after `:tag` or `:untag`, the tag: one match is
+filled in whole, several as far as they agree, and `tab` again steps through
+them.
 
 From 100 columns up the preview sits beside the list, on the right or below it,
 or starts hidden, as `preview: right | bottom | hidden` in the `tui` section

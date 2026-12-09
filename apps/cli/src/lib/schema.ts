@@ -7,21 +7,25 @@ import {
   SchemaIssue,
   SchemaTransformation,
 } from "effect";
+import { Yaml } from "effect/encoding";
 import { dual } from "effect/Function";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const BITS_PER_CHAR = 5;
 
 export const fromYamlStringTransform = new SchemaTransformation.Transformation<unknown, string>(
   SchemaGetter.transformEffect((text, options) =>
-    Effect.try({
-      catch: () =>
-        new SchemaIssue.InvalidValue({ message: "could not be parsed as yaml" }, text, options),
-      try: () => parseYaml(text),
-    }),
+    Effect.mapError(
+      Effect.fromResult(Yaml.parse(text)),
+      () => new SchemaIssue.InvalidValue({ message: "could not be parsed as yaml" }, text, options),
+    ),
   ),
-  SchemaGetter.transform((value) => stringifyYaml(value)),
+  SchemaGetter.transformEffect((value, options) =>
+    Effect.mapError(
+      Effect.fromResult(Yaml.stringify(value)),
+      (err) => new SchemaIssue.InvalidValue({ message: err.message }, value, options),
+    ),
+  ),
 );
 
 /** Lenient, per Crockford: case-insensitive, with `I`/`L` read as `1` and `O` as `0`.

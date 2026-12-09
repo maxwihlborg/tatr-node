@@ -72,10 +72,10 @@ A task is a markdown file in the task dir named after its id, with YAML front
 matter. `TaskInfo` in `src/schema.ts` (title, priority, tags, closed) is the
 whole data model — there is no database and no index.
 
-**Front matter goes through the `yaml` package, both ways.** Effect's
-`effect/unstable/encoding` ships a `Yaml.parse` that cannot read a scalar folded
-across lines and no serializer at all, so `lib/schema.ts` uses `yaml` for both
-directions. `TaskInfo` closes over a `Schema.Record` rest, so keys outside the
+**Front matter goes through effect's `Yaml`, both ways** —
+`effect/encoding`'s `parse` and `stringify`, in `lib/schema.ts`. It reads
+scalars folded across lines and never folds what it writes, so a long title is
+one line. `TaskInfo` closes over a `Schema.Record` rest, so keys outside the
 schema survive a rewrite rather than being dropped. The hand written shape is
 kept by `omitDefault` in `lib/schema.ts`: `closed: false` and an empty `tags`
 are written as the absence of the key, and tags join with `, ` rather than

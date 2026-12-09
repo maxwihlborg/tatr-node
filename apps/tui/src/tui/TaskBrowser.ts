@@ -1,7 +1,7 @@
 import { OpenTui, OpenTuiCommand, OpenTuiSubscription } from "@effect/ui-opentui";
 import { getTreeSitterClient } from "@opentui/core";
 import { Segments, TaskDetail, TaskTag, type TaskInfo } from "@tatr-node/contract";
-import { Effect, FileSystem, Option, Schema } from "effect";
+import { Effect, FileSystem, Option, Schema, Trie } from "effect";
 import { Command, Component, Renderer, UiSchema } from "effect/ui";
 
 import { PreviewPlacement } from "../schema.ts";
@@ -19,6 +19,9 @@ const listShare = 0.45;
 const scrollMargin = 2;
 
 const Notice = Schema.Struct({ text: Schema.String, error: Schema.Boolean });
+
+const Cycle = Schema.Struct({ before: Schema.String, prefix: Schema.String, index: Schema.Number });
+type Cycle = typeof Cycle.Type;
 
 const TaskBrowserMessage = UiSchema.TaggedEnum({
   Moved: {
@@ -43,7 +46,9 @@ const TaskBrowserMessage = UiSchema.TaggedEnum({
   ToggledMark: {},
   RequestedDelete: {},
   Removed: { removed: Schema.Array(Schema.String), segments: Segments },
-  OpenedCommandLine: {},
+  OpenedCommandLine: { text: Schema.String },
+  TypedCommand: { text: Schema.String },
+  Completed: {},
   RanCommand: { line: Schema.String },
   Applied: { segments: Segments, done: Schema.String },
 });
@@ -211,6 +216,7 @@ export class ApplyChange extends Command.Service<ApplyChange>()("TaskBrowser/App
     addTags: Schema.optionalKey(Schema.Array(Schema.String)),
     removeTags: Schema.optionalKey(Schema.Array(Schema.String)),
     closed: Schema.optionalKey(Schema.Boolean),
+    priority: Schema.optionalKey(Schema.Int),
     done: Schema.String,
   },
   success: TaskBrowserMessage,
@@ -263,6 +269,9 @@ export const TaskBrowser = OpenTui.component({
     // Picked with `space` or a whole segment with `V`, alongside the range.
     marked: Schema.Array(Schema.String),
     commandLine: Schema.Boolean,
+    commandText: Schema.String,
+    // What repeated `tab` steps through once the common prefix is filled in.
+    cycle: Schema.NullOr(Cycle),
   }),
   message: TaskBrowserMessage,
 }).make({
@@ -280,6 +289,8 @@ export const TaskBrowser = OpenTui.component({
       anchor: null,
       marked: [],
       commandLine: false,
+      commandText: "",
+      cycle: null,
     });
 
     return selectedId === null ? next : next.run(LoadPreview.make({ id: selectedId }));
@@ -385,7 +396,16 @@ export const TaskBrowser = OpenTui.component({
       });
       return id === null ? next : next.run(Reveal.make(), LoadPreview.make({ id }));
     },
-    OpenedCommandLine: ($) => $.evolve({ commandLine: true, notice: null }),
+    // Opened from `t` or `u` it starts with the command typed, so only the
+    // tags are left to write.
+    OpenedCommandLine: ($, { text }) =>
+      $.evolve({ commandLine: true, commandText: text, cycle: null, notice: null }),
+    TypedCommand: ($, { text }) => $.evolve({ commandText: text, cycle: null }),
+    Completed: ($) => {
+      if (!$.model.commandLine) return $.model;
+      const next = complete($.model.commandText, knownTags($.model.segments), $.model.cycle);
+      return next === null ? $.model : $.evolve({ commandText: next.text, cycle: next.cycle });
+    },
     RanCommand: ($, { line }) => {
       const closed = $.evolve({ commandLine: false });
       const command = parseCommand(line);
@@ -397,15 +417,12 @@ export const TaskBrowser = OpenTui.component({
       }
 
       const ids = targets($.model);
-      return ids.length === 0
-        ? closed
-        : closed.run(
-            ApplyChange.make({
-              ids,
-              ...command.patch,
-              done: `${command.done} ${count(ids.length)}`,
-            }),
-          );
+      if (ids.length === 0) return closed;
+      if (command._tag === "Delete") return closed.run(RemoveTasks.make({ ids }));
+
+      return closed.run(
+        ApplyChange.make({ ids, ...command.patch, done: `${command.done} ${count(ids.length)}` }),
+      );
     },
     Applied: ($, { segments, done }) =>
       $.evolve({ segments, anchor: null, marked: [], notice: { text: done, error: false } }).run(
@@ -438,8 +455,12 @@ export const TaskBrowser = OpenTui.component({
       { key: "v", shift: true, message: TaskBrowserMessage.SelectedSegment() },
       { key: "space", message: TaskBrowserMessage.ToggledMark() },
       { key: "d", message: TaskBrowserMessage.RequestedDelete() },
-      { key: ":", message: TaskBrowserMessage.OpenedCommandLine() },
-      { key: "s", message: TaskBrowserMessage.OpenedCommandLine() },
+      // Only the command line has a use for it, which is otherwise typing in.
+      { key: "tab", whileTyping: true, message: TaskBrowserMessage.Completed() },
+      { key: ":", message: TaskBrowserMessage.OpenedCommandLine({ text: "" }) },
+      { key: "s", message: TaskBrowserMessage.OpenedCommandLine({ text: "" }) },
+      { key: "t", message: TaskBrowserMessage.OpenedCommandLine({ text: "tag " }) },
+      { key: "u", message: TaskBrowserMessage.OpenedCommandLine({ text: "untag " }) },
       { key: "q", message: TaskBrowserMessage.RequestedQuit() },
     ]),
   ],
@@ -609,7 +630,12 @@ export const TaskBrowser = OpenTui.component({
         h.text.style({ fg: theme.text, flexShrink: 0 }).children(":"),
         h.input
           .focused(true)
-          .style({ flexGrow: 1, placeholder: "tag x · untag x · close · open · q" })
+          .value(model.commandText)
+          .style({
+            flexGrow: 1,
+            placeholder: "tag x · untag x · priority n · close · open · delete · q",
+          })
+          .on("input", ({ value }) => TaskBrowserMessage.TypedCommand({ text: value }))
           .on("enter", ({ value }) => TaskBrowserMessage.RanCommand({ line: value })),
       );
 
@@ -689,17 +715,113 @@ const metaLine = (info: TaskInfo) =>
 type Command =
   | { readonly _tag: "Empty" }
   | { readonly _tag: "Quit" }
+  | { readonly _tag: "Delete" }
   | { readonly _tag: "Invalid"; readonly message: string }
   | { readonly _tag: "Change"; readonly patch: TaskChangePatch; readonly done: string };
 
+const commandNames = [
+  "tag",
+  "untag",
+  "priority",
+  "close",
+  "open",
+  "reopen",
+  "delete",
+  "quit",
+] as const;
+type CommandName = (typeof commandNames)[number];
+const commandTrie = Trie.fromIterable<string>(commandNames.map((name) => [name, name]));
+
+/** A name as vim reads one: whole, or any prefix only one command starts with. */
+const resolveCommand = (
+  name: string,
+): { readonly name: CommandName } | { readonly error: string } => {
+  if (Trie.has(commandTrie, name)) return { name: name as CommandName };
+  const matches = [...Trie.keysWithPrefix(commandTrie, name)];
+  if (matches.length === 1) return { name: matches[0] as CommandName };
+  return {
+    error:
+      matches.length === 0
+        ? `Not a command: ${name}`
+        : `Ambiguous: ${name} could be ${matches.join(", ")}`,
+  };
+};
+
+/** Every tag in the snapshot, for completing `:tag` and `:untag`. */
+const knownTags = (segments: Segments) =>
+  Trie.fromIterable(
+    Object.values(segments.tasks).flatMap((task) => task.tags.map((tag) => [tag, tag] as const)),
+  );
+
+const commonPrefix = (words: ReadonlyArray<string>) =>
+  words.reduce((prefix, word) => {
+    let length = 0;
+    while (length < prefix.length && prefix[length] === word[length]) length++;
+    return prefix.slice(0, length);
+  });
+
+/**
+ * Completes the word being typed, the way a shell does: one match is filled in
+ * whole, several are filled in as far as they agree, and once they agree no
+ * further each `tab` steps to the next of them.
+ */
+const complete = (
+  text: string,
+  tags: Trie.Trie<string>,
+  cycle: Cycle | null,
+): { text: string; cycle: Cycle | null } | null => {
+  const at = text.lastIndexOf(" ") + 1;
+  const before = text.slice(0, at);
+  const word = text.slice(at);
+  const [first] = before.trim().split(/\s+/).filter(Boolean);
+  const resolved = first === undefined ? undefined : resolveCommand(first);
+  const pool =
+    first === undefined
+      ? commandTrie
+      : resolved !== undefined &&
+          "name" in resolved &&
+          (resolved.name === "tag" || resolved.name === "untag")
+        ? tags
+        : null;
+
+  if (pool === null) return null;
+
+  if (cycle !== null && cycle.before === before) {
+    const matches = [...Trie.keysWithPrefix(pool, cycle.prefix)].sort();
+    const index = (cycle.index + 1) % matches.length;
+    return { text: before + matches[index]!, cycle: { ...cycle, index } };
+  }
+
+  const matches = [...Trie.keysWithPrefix(pool, word)].sort();
+  if (matches.length === 0) return null;
+  if (matches.length === 1) return { text: `${before}${matches[0]} `, cycle: null };
+
+  const common = commonPrefix(matches);
+  return common.length > word.length
+    ? { text: before + common, cycle: null }
+    : { text: before + matches[0], cycle: { before, prefix: word, index: 0 } };
+};
+
 /** A command line, read as a vim one is: a name and the words after it. */
 const parseCommand = (line: string): Command => {
-  const [name, ...words] = line.trim().split(/\s+/).filter(Boolean);
+  const [typed, ...words] = line.trim().split(/\s+/).filter(Boolean);
+  if (typed === undefined) return { _tag: "Empty" };
+
+  const resolved = resolveCommand(typed);
+  if ("error" in resolved) return { _tag: "Invalid", message: resolved.error };
+  const { name } = resolved;
 
   switch (name) {
-    case undefined:
-      return { _tag: "Empty" };
-    case "q":
+    case "priority": {
+      const [value, ...rest] = words;
+      const priority = Number(value);
+
+      return value === undefined || rest.length > 0 || !Number.isInteger(priority)
+        ? { _tag: "Invalid", message: ":priority takes one whole number" }
+        : { _tag: "Change", patch: { priority }, done: `Set priority ${priority} on` };
+    }
+    case "delete":
+      return { _tag: "Delete" };
     case "quit":
       return { _tag: "Quit" };
     case "close":
@@ -720,8 +842,6 @@ const parseCommand = (line: string): Command => {
         ? { _tag: "Change", patch: { addTags: valid }, done: `Tagged ${valid.join(" ")} on` }
         : { _tag: "Change", patch: { removeTags: valid }, done: `Untagged ${valid.join(" ")} on` };
     }
-    default:
-      return { _tag: "Invalid", message: `Not a command: ${name}` };
   }
 };
 

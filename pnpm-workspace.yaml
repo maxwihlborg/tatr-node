@@ -12,7 +12,6 @@ catalogs:
     colorette: ^2.0.20
     empathic: ^2.1.0
     fast-glob: ^3.3.3
-    yaml: ^2.9.1
   core:
     "@effect/platform-node": ^4.2.1
     "@effect/vitest": ^4.2.1

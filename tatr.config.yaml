@@ -8,6 +8,7 @@ autoTags:
   lua: nvim
   plugin: nvim
 tui:
+  preview: bottom
   segments:
     - name: In Progress
       match: .active
