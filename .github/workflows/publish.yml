@@ -5,8 +5,7 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-# id-token is what mints the OIDC token npm exchanges for a short lived
-# credential, and what signs the provenance attestation. No NPM_TOKEN.
+# OIDC trusted publishing and provenance, no NPM_TOKEN.
 permissions:
   contents: read
   id-token: write
@@ -22,10 +21,7 @@ jobs:
 
       - uses: pnpm/action-setup@v6
 
-      # No `registry-url`: it writes an .npmrc holding a `${NODE_AUTH_TOKEN}`
-      # placeholder for the token flow, which trusted publishing never fills in,
-      # so every tool reading that config warns about it. npmjs.org is the
-      # default registry anyway.
+      # No `registry-url`: its token placeholder is never filled under OIDC.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -36,26 +32,28 @@ jobs:
       - run: pnpm exec turbo run lint build
       - run: pnpm exec vitest --run
 
-      # The tag is what says which version is being released, so it has to be
-      # the one in the manifest rather than whatever was last committed.
-      - name: Check the tag against the manifest
+      # cli and tui are a changesets `fixed` group, so one tag names both.
+      - name: Check the tag against the manifests
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           tagged="${GITHUB_REF_NAME#v}"
-          packaged="$(node -p "require('./apps/cli/package.json').version")"
-          if [ "$tagged" != "$packaged" ]; then
-            echo "tag $GITHUB_REF_NAME does not match package version $packaged" >&2
-            exit 1
-          fi
+          for app in cli tui; do
+            packaged="$(node -p "require('./apps/$app/package.json').version")"
+            if [ "$tagged" != "$packaged" ]; then
+              echo "tag $GITHUB_REF_NAME does not match apps/$app version $packaged" >&2
+              exit 1
+            fi
+          done
 
-      # Trusted publishing is npm's, not pnpm's: pnpm can attach provenance but
-      # has no OIDC exchange, so the publish itself goes through npm.
-      #
-      # Staged, not direct: this puts the build in a queue that goes nowhere
-      # until `npm stage approve <id>` is run with 2FA, so a tag pushed by
-      # someone who should not be releasing cannot ship on its own.
-      # The stage id to approve with is in this step's own output. Reading it
-      # back with `npm stage list` is not possible here: the OIDC credential is
-      # scoped to the action it was minted for, so a registry read is a 401.
-      - run: npm stage publish --provenance --access public
+      # pnpm packs, resolving `catalog:` and `workspace:`; npm publishes, since
+      # only it does the OIDC exchange. Staged: nothing ships until
+      # `npm stage approve <id>` (the id is in the step output) with 2FA.
+      - run: |
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+          npm stage publish --provenance --access public "$RUNNER_TEMP"/tatr-node-[0-9]*.tgz
         working-directory: apps/cli
+
+      - run: |
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+          npm stage publish --provenance --access public "$RUNNER_TEMP"/tatr-node-tui-*.tgz
+        working-directory: apps/tui

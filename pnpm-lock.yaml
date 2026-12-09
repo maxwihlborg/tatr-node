@@ -245,6 +245,9 @@ importers:
       '@changesets/cli':
         specifier: ^3.1.0
         version: 3.1.0
+      '@tatr-node/repo-tools':
+        specifier: workspace:*
+        version: link:tools/repo
       oxfmt:
         specifier: ^0.82.0
         version: 0.82.0
@@ -365,6 +368,28 @@ importers:
         version: 7.0.2
 
   packages/tsconfig: {}
+
+  tools/repo:
+    dependencies:
+      '@effect/platform-node':
+        specifier: catalog:core
+        version: 4.2.1(effect@4.2.1)(redis@6.2.1)
+      effect:
+        specifier: catalog:core
+        version: 4.2.1
+    devDependencies:
+      '@tatr-node/tsconfig':
+        specifier: workspace:*
+        version: link:../../packages/tsconfig
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      oxlint:
+        specifier: catalog:core
+        version: 1.97.0
+      typescript:
+        specifier: catalog:core
+        version: 7.0.2
 
 packages:
 

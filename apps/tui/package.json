@@ -33,6 +33,7 @@
     "access": "public"
   },
   "scripts": {
+    "prepack": "pnpm run build",
     "build": "tsc && rolldown -c rolldown.config.ts",
     "dev": "node --experimental-ffi --no-warnings=ExperimentalWarning --import=./dev.mjs ./src/index.ts",
     "lint": "oxlint",

@@ -4,6 +4,7 @@
   "type": "module",
   "devDependencies": {
     "@changesets/cli": "^3.1.0",
+    "@tatr-node/repo-tools": "workspace:*",
     "oxfmt": "^0.82.0",
     "rimraf": "^6.1.4",
     "turbo": "^2.11.14",

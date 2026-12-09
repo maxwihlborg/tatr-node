@@ -1,0 +1,23 @@
+{
+  "name": "@tatr-node/repo-tools",
+  "private": true,
+  "bin": {
+    "repo": "./src/repo.ts"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "lint": "oxlint",
+    "format": "oxfmt **/*.{ts,json}"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:core",
+    "effect": "catalog:core"
+  },
+  "devDependencies": {
+    "@tatr-node/tsconfig": "workspace:*",
+    "@types/node": "catalog:core",
+    "oxlint": "catalog:core",
+    "typescript": "catalog:core"
+  }
+}

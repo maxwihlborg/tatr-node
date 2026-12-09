@@ -20,7 +20,7 @@ version:
     pnpm install
 
 @approve:
-    ./apps/cli/scripts/npm-approve.ts
+    pnpm exec repo approve
 
 build:
     pnpm exec turbo run build
