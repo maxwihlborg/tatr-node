@@ -9,15 +9,7 @@ import {
   TaskParseError,
   TaskWriteError,
 } from "./errors.ts";
-import {
-  SegmentDef,
-  Segments,
-  TaskChange,
-  TaskDetail,
-  TaskStatus,
-  TaskSummary,
-  TaskTag,
-} from "./task.ts";
+import { Segments, TaskChange, TaskDetail, TaskSummary, TaskTag, ViewQuery } from "./task.ts";
 import { ContractVersion } from "./version.ts";
 
 /** Ids are canonical: suffix resolution belongs to the cli and mcp, and a front
@@ -43,14 +35,10 @@ export const TatrRpcs = RpcGroup.make(
     success: Schema.Array(TaskSummary),
     error: InvalidQuery,
   }),
-  /** A view: `filter` and `status` pick the tasks, `sections` group them.
-   * Strict on the wire, where the config is lenient: every key is sent. */
+  /** A view: `filter`, `status` and `except` pick the tasks, `sections` group
+   * them. Strict on the wire, where the config is lenient: every key is sent. */
   Rpc.make("View", {
-    payload: {
-      filter: Schema.OptionFromNullOr(Schema.String),
-      status: TaskStatus,
-      sections: Schema.Array(SegmentDef),
-    },
+    payload: ViewQuery,
     success: Segments,
     error: InvalidQuery,
   }),

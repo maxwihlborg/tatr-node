@@ -1,4 +1,4 @@
-import { Effect, Schema, SchemaTransformation } from "effect";
+import { Effect, Option, Schema, SchemaTransformation } from "effect";
 
 /** The same charset the query DSL reads after its `.`, `:` or `@`, so a tag that
  * lands here is one a query can name. Checked past the trim and the lowercase,
@@ -52,14 +52,42 @@ export const SegmentDef = Schema.Struct({
 });
 export type SegmentDef = typeof SegmentDef.Type;
 
-/** Which tasks to show, by `filter` and `status`, and how to group them. */
+/** Which tasks to show, by `filter` and `status`, and how to group them, as a
+ * config writes it: `except` names the views whose tasks this one leaves out. */
 export const ViewDef = Schema.Struct({
   name: Schema.String,
   filter: Schema.OptionFromOptionalNullOr(Schema.String),
   status: TaskStatus.pipe(Schema.withDecodingDefault(Effect.succeed("all" as const))),
   sections: Schema.Array(SegmentDef).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  except: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
 });
 export type ViewDef = typeof ViewDef.Type;
+
+/** A view as it crosses the wire, its `except` resolved into the views it names,
+ * so the cli can tell whether they would show a task. */
+export interface ViewQuery {
+  readonly name: string;
+  readonly filter: Option.Option<string>;
+  readonly status: TaskStatus;
+  readonly sections: ReadonlyArray<SegmentDef>;
+  readonly except: ReadonlyArray<ViewQuery>;
+}
+
+export interface ViewQueryEncoded {
+  readonly name: string;
+  readonly filter: string | null;
+  readonly status: TaskStatus;
+  readonly sections: ReadonlyArray<typeof SegmentDef.Encoded>;
+  readonly except: ReadonlyArray<ViewQueryEncoded>;
+}
+
+export const ViewQuery = Schema.Struct({
+  name: Schema.String,
+  filter: Schema.OptionFromNullOr(Schema.String),
+  status: TaskStatus,
+  sections: Schema.Array(SegmentDef),
+  except: Schema.Array(Schema.suspend((): Schema.Codec<ViewQuery, ViewQueryEncoded> => ViewQuery)),
+});
 
 /** Each task lands in the first segment that takes it, and one taken by none is
  * left out. Keyed by id, so a later patch of it touches one entry rather than

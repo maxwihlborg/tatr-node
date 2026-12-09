@@ -56,6 +56,25 @@ replaces the view's. A task lands in the first section that takes it, so a
 section without a `match` placed last collects everything left over; one no
 section takes is not shown. A view without sections is one list.
 
+`except` leaves out the tasks other views show, so a backlog need not restate
+the matches of the view before it:
+
+```yaml
+- name: Active
+  status: open
+  sections:
+    - name: Review
+      match: .review
+    - name: In Progress
+      match: .active
+- name: Backlog
+  status: open
+  except: [Active]
+```
+
+A view shows a task when its `filter` and `status` pass, a section takes it,
+and no view it excepts shows it, so an excepted view's own `except` counts too.
+
 `tab` and `shift+tab` step through the views, and `1` to `9` jump to one. Each
 view keeps its own cursor.
 

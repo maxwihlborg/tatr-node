@@ -1,6 +1,7 @@
 import { Array, Option, Schema, String } from "effect";
 import type { NonEmptyReadonlyArray } from "effect/Array";
 import { Argument, Flag } from "effect/cli";
+
 import { TaskTagArray } from "../schema.ts";
 import { Query } from "../services/index.ts";
 

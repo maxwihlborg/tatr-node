@@ -1,5 +1,6 @@
 import { Console, DateTime, Effect, pipe, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
+
 import { Mint } from "../services/index.ts";
 
 export const mintId = pipe(

@@ -1,5 +1,5 @@
 import { OpenTui, OpenTuiSubscription } from "@effect/ui-opentui";
-import { Segments, ViewDef } from "@tatr-node/contract";
+import { Segments, ViewQuery } from "@tatr-node/contract";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 
@@ -59,7 +59,7 @@ const selectionOf = (state: ViewState) => {
 export const TaskView = OpenTui.component({
   name: "TaskView",
   props: Schema.Struct({
-    view: ViewDef,
+    view: ViewQuery,
     // Where the cursor was when this view was last shown.
     cursor: Schema.NullOr(Schema.String),
     width: Schema.Number,

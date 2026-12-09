@@ -1,5 +1,5 @@
 import { OpenTui, OpenTuiCommand, OpenTuiSubscription } from "@effect/ui-opentui";
-import { TaskDetail, ViewDef } from "@tatr-node/contract";
+import { TaskDetail, ViewQuery } from "@tatr-node/contract";
 import { Schema } from "effect";
 import { Component } from "effect/ui";
 
@@ -33,7 +33,7 @@ type Action = ViewRequest["action"];
 export const TaskBrowser = OpenTui.component({
   name: "TaskBrowser",
   props: Schema.Struct({
-    views: Schema.Array(ViewDef),
+    views: Schema.Array(ViewQuery),
     preview: PreviewPlacement,
     width: Schema.Number,
   }),

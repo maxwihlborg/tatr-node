@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { contractVersion, type Segments, TatrRpcs } from "@tatr-node/contract";
+import { contractVersion, type Segments, TatrRpcs, type ViewQuery } from "@tatr-node/contract";
 import { Effect, Fiber, FileSystem, Layer, Option, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 
@@ -43,12 +43,22 @@ const segment = (name: string, match?: string, status?: Status) => ({
   status: Option.fromUndefinedOr(status),
 });
 
-/** A View payload: open tasks unless said otherwise, no filter. */
+/** A View payload: open tasks unless said otherwise, no filter, no except. */
 const view = (
-  payload: { segments: ReadonlyArray<ReturnType<typeof segment>> },
+  payload: {
+    segments: ReadonlyArray<ReturnType<typeof segment>>;
+    except?: ReadonlyArray<ViewQuery>;
+  },
   filter?: string,
   status: Status = "open",
-) => ({ filter: Option.fromUndefinedOr(filter), status, sections: payload.segments });
+  name = "View",
+): ViewQuery => ({
+  name,
+  filter: Option.fromUndefinedOr(filter),
+  status,
+  sections: payload.segments,
+  except: payload.except ?? [],
+});
 
 /** Names, and the titles in each, as the tui would list them. */
 const titlesOf = (result: Segments) =>
@@ -200,6 +210,67 @@ describe("segments", () => {
 
         expect(err._tag).toBe("InvalidQuery");
         expect(err.segment).toBe("Broken");
+      }),
+    ),
+  );
+
+  it.effect("leaves out what an excepted view shows", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        yield* client.Create({ title: "reviewing", tags: ["review"] });
+        yield* client.Create({ title: "doing", tags: ["active"] });
+        yield* client.Create({ title: "studio", tags: ["studio"] });
+        yield* client.Create({ title: "loose" });
+
+        const active = view(
+          { segments: [segment("Review", ".review"), segment("In Progress", ".active")] },
+          undefined,
+          "open",
+          "Active",
+        );
+        const result = yield* client.View(
+          view({ segments: [segment("Studio", ".studio"), segment("Rest")], except: [active] }),
+        );
+
+        expect(titlesOf(result)).toEqual([
+          ["Studio", ["studio"]],
+          ["Rest", ["loose"]],
+        ]);
+      }),
+    ),
+  );
+
+  it.effect("counts what an excepted view itself excepts", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        yield* client.Create({ title: "both", tags: ["a", "b"] });
+        yield* client.Create({ title: "only b", tags: ["b"] });
+        yield* client.Create({ title: "neither" });
+
+        const a = view({ segments: [segment("A", ".a")] }, undefined, "open", "A");
+        const b = view({ segments: [segment("B", ".b")], except: [a] }, undefined, "open", "B");
+        const result = yield* client.View(view({ segments: [segment("Rest")], except: [b] }));
+
+        // B shows only "only b", so "both" is left for this view.
+        expect(titlesOf(result)).toEqual([["Rest", ["both", "neither"]]]);
+      }),
+    ),
+  );
+
+  it.effect("names the excepted view whose query does not parse", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const broken = view({ segments: [segment("Bad", "((")] }, undefined, "open", "Broken");
+        const err = yield* Effect.flip(
+          client.View(view({ segments: [segment("All")], except: [broken] })),
+        );
+
+        expect(err._tag).toBe("InvalidQuery");
+        expect(err.view).toBe("Broken");
+        expect(err.segment).toBe("Bad");
       }),
     ),
   );

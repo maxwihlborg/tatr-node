@@ -9,6 +9,7 @@ import {
   contractVersion,
   type TaskInfo as WireInfo,
   type TaskStatus,
+  type ViewQuery,
 } from "@tatr-node/contract";
 import { Array, Effect, FileSystem, Option, Path, Result, Schema, Stream } from "effect";
 
@@ -31,6 +32,62 @@ function wireInfo(info: TaskInfo): WireInfo {
 function statusAllows(status: TaskStatus, closed: boolean) {
   return status === "all" || (status === "closed") === closed;
 }
+
+interface CompiledView {
+  /** Its filter passes and no view it excepts shows the task. */
+  readonly passes: (task: Task) => boolean;
+  /** The first section that takes a task, or -1. */
+  readonly section: (task: Task) => number;
+}
+
+const always = () => true;
+
+const compileMatch = (query: string, view: string, segment?: string) =>
+  Query.compileQuery(query).pipe(
+    Effect.map((ops) => Query.filter(ops)),
+    Effect.catchTag(
+      "CompileError",
+      (err) =>
+        new InvalidQuery({
+          query,
+          view,
+          ...(segment === undefined ? {} : { segment }),
+          message: err.message,
+        }),
+    ),
+  );
+
+/** A view as predicates, the views it excepts compiled with it: one shows a
+ * task when it passes and a section takes it. */
+const compileView = (view: ViewQuery): Effect.Effect<CompiledView, InvalidQuery> =>
+  Effect.gen(function* () {
+    const filter = yield* Option.match(view.filter, {
+      onNone: () => Effect.succeed<(task: Task) => boolean>(always),
+      onSome: (query) => compileMatch(query, view.name),
+    });
+    const except = yield* Effect.forEach(view.except, compileView);
+    const matchers = yield* Effect.forEach(view.sections, (section) =>
+      Option.match(section.match, {
+        onNone: () => Effect.succeed<(task: Task) => boolean>(always),
+        onSome: (query) => compileMatch(query, view.name, section.name),
+      }),
+    );
+
+    const section = (task: Task) =>
+      view.sections.findIndex(
+        (one, i) =>
+          statusAllows(
+            Option.getOrElse(one.status, () => view.status),
+            task.info.closed,
+          ) && matchers[i]!(task),
+      );
+
+    return {
+      passes: (task) =>
+        filter(task) && !except.some((other) => other.passes(task) && other.section(task) !== -1),
+      section,
+    };
+  });
 
 /** `parseFullTask` hands back a body that starts with the blank line after the
  * closing `---`, so a replacement is spelled the same way. */
@@ -126,46 +183,15 @@ export function RpcHandlers(root: string) {
           );
         }),
 
-        View: Effect.fnUntraced(function* ({ filter, status, sections: segments }) {
-          // A broken filter is reported without a segment, which names the view's.
-          const passes = yield* Option.match(filter, {
-            onNone: () => Effect.succeed<(task: Task) => boolean>(() => true),
-            onSome: (query) =>
-              Query.compileQuery(query).pipe(
-                Effect.map((ops) => Query.filter(ops)),
-                Effect.catchTag(
-                  "CompileError",
-                  (err) => new InvalidQuery({ query, message: err.message }),
-                ),
-              ),
-          });
-
-          const matchers = yield* Effect.forEach(segments, (segment) =>
-            Option.match(segment.match, {
-              onNone: () => Effect.succeed<(task: Task) => boolean>(() => true),
-              onSome: (query) =>
-                Query.compileQuery(query).pipe(
-                  Effect.map((ops) => Query.filter(ops)),
-                  Effect.catchTag(
-                    "CompileError",
-                    (err) =>
-                      new InvalidQuery({ query, segment: segment.name, message: err.message }),
-                  ),
-                ),
-            }),
-          );
+        View: Effect.fnUntraced(function* (view) {
+          const compiled = yield* compileView(view);
+          const segments = view.sections;
 
           const ids = segments.map((): Array<string> => []);
           const tasks: Record<string, WireInfo> = {};
 
-          for (const task of yield* listSorted(passes)) {
-            const index = segments.findIndex(
-              (segment, i) =>
-                statusAllows(
-                  Option.getOrElse(segment.status, () => status),
-                  task.info.closed,
-                ) && matchers[i]!(task),
-            );
+          for (const task of yield* listSorted(compiled.passes)) {
+            const index = compiled.section(task);
 
             if (index !== -1) {
               ids[index]!.push(task.id);

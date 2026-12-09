@@ -1,10 +1,10 @@
+import { TaskTag } from "@tatr-node/contract";
 import { Array, Effect, Option, Order, Result, Schema, Stream, Struct } from "effect";
 import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import type { NonEmptyReadonlyArray } from "effect/Array";
 
 import { runCollectSorted } from "../lib/functions.ts";
 import { applyPatch } from "../lib/patch.ts";
-import { TaskTag } from "@tatr-node/contract";
 import {
   AppService,
   ConfigService,

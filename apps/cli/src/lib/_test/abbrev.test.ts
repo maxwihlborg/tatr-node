@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+
 import { matchingIds, shortestUniqueSuffixes } from "../abbrev.ts";
 
 const IDS = ["DAM5X5AZMNQPG", "DAM611Z0WJMNW", "DAM5061CH6FPR", "DAN8FCTYGDP6M"];

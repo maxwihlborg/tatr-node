@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Result } from "effect";
+
 import { applyPatch, type PatchOp, spansOf } from "../patch.ts";
 
 const WRAPPED = [
@@ -41,9 +42,9 @@ describe("spansOf", () => {
 
 describe("applyPatch", () => {
   it("replaces across a line break", () => {
-    expect(run(WRAPPED, { op: "replace", old_string: "made positions unusable", new_string: "X" })).toContain(
-      "which is what X",
-    );
+    expect(
+      run(WRAPPED, { op: "replace", old_string: "made positions unusable", new_string: "X" }),
+    ).toContain("which is what X");
   });
 
   it("inserts before and after an anchor verbatim", () => {
@@ -70,11 +71,7 @@ describe("applyPatch", () => {
 
   it("takes the ops in order, each seeing the last", () => {
     expect(
-      run(
-        "a",
-        { op: "append", text: "b" },
-        { op: "replace", old_string: "ab", new_string: "c" },
-      ),
+      run("a", { op: "append", text: "b" }, { op: "replace", old_string: "ab", new_string: "c" }),
     ).toBe("c");
   });
 
@@ -88,9 +85,9 @@ describe("applyPatch", () => {
   });
 
   it("takes every occurrence with replace_all", () => {
-    expect(run("a a a", { op: "replace", old_string: "a", new_string: "b", replace_all: true })).toBe(
-      "b b b",
-    );
+    expect(
+      run("a a a", { op: "replace", old_string: "a", new_string: "b", replace_all: true }),
+    ).toBe("b b b");
   });
 
   describe("an anchor's edge whitespace", () => {

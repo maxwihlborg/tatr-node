@@ -4,7 +4,6 @@ import { Effect, Layer } from "effect";
 import { RpcClient } from "effect/rpc";
 import { Renderer } from "effect/ui";
 
-import { viewsOf } from "../schema.ts";
 import { Editor, TatrClient, TatrService, Terminal } from "../services/index.ts";
 import {
   ApplyChange,
@@ -39,7 +38,7 @@ export const run = Effect.gen(function* () {
 
   yield* Renderer.mount(
     TaskBrowser,
-    { views: viewsOf(config), preview: config.preview, width: terminal.renderer.width || 80 },
+    { views: config.views, preview: config.preview, width: terminal.renderer.width || 80 },
     terminal.renderer.root,
   ).pipe(Effect.provide(OpenTuiHost.layerFromRenderer(terminal.renderer)));
 

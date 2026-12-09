@@ -71,5 +71,7 @@ export class ConfigError extends Schema.TaggedError<ConfigError>()("ConfigError"
 export class InvalidQuery extends Schema.TaggedError<InvalidQuery>()("InvalidQuery", {
   query: Schema.String,
   message: Schema.String,
+  // The view the query came from, which may be one another view excepts.
+  view: Schema.optionalKey(Schema.String),
   segment: Schema.optionalKey(Schema.String),
 }) {}

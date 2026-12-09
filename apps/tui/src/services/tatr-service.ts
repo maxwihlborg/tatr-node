@@ -1,14 +1,15 @@
-import type { ViewDef } from "@tatr-node/contract";
-import { pipe, Context, Data, Effect, Layer, Schema } from "effect";
+import type { ViewQuery } from "@tatr-node/contract";
+import { pipe, Context, Data, Effect, Layer, Result, Schema } from "effect";
 
+import { resolveViews } from "../lib/views.ts";
 import { TuiConfig } from "../schema.ts";
 import { TatrClient } from "./tatr-client.ts";
 
 export class TuiConfigError extends Data.TaggedError("TuiConfigError")<{
-  readonly cause: Schema.SchemaError;
+  readonly reason: string;
 }> {
   override get message() {
-    return `The tui section of tatr.config.yaml is not valid\n\n${this.cause.message}`;
+    return `The tui section of tatr.config.yaml is not valid\n\n${this.reason}`;
   }
 }
 
@@ -30,7 +31,13 @@ export class TatrService extends Context.Service<TatrService>()("@tatr/tui/TatrS
           pipe(
             config["tui"] ?? {},
             Schema.decodeUnknownEffect(TuiConfig),
-            Effect.mapError((cause) => new TuiConfigError({ cause })),
+            Effect.mapError((cause) => new TuiConfigError({ reason: cause.message })),
+            Effect.flatMap(({ preview, views }) =>
+              Result.match(resolveViews(views), {
+                onSuccess: (views) => Effect.succeed({ preview, views }),
+                onFailure: (reason) => Effect.fail(new TuiConfigError({ reason })),
+              }),
+            ),
           ),
         ),
       ),
@@ -38,8 +45,8 @@ export class TatrService extends Context.Service<TatrService>()("@tatr/tui/TatrS
 
     /** The tasks a view shows, grouped into its sections, each in the order the
      * repo lists them. */
-    function view(view: ViewDef) {
-      return client.View({ filter: view.filter, status: view.status, sections: view.sections });
+    function view(query: ViewQuery) {
+      return client.View(query);
     }
 
     function get(id: string) {

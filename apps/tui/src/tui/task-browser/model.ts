@@ -1,5 +1,5 @@
 import { OpenTui } from "@effect/ui-opentui";
-import { Segments, TaskDetail, ViewDef } from "@tatr-node/contract";
+import { Segments, TaskDetail, ViewQuery } from "@tatr-node/contract";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command, Component, Renderer, UiSchema } from "effect/ui";
 
@@ -209,13 +209,13 @@ export class EditTask extends Command.Service<EditTask>()("TaskBrowser/EditTask"
   );
 }
 
-const viewFailed = (view: ViewDef) => (err: { readonly message: string }) =>
+const viewFailed = (view: { readonly name: string }) => (err: { readonly message: string }) =>
   Effect.succeed(TaskViewMessage.Failed({ message: `View ${view.name}: ${err.message}` }));
 
 /** A view's tasks, grouped into its sections. Switching views or reloading
  * interrupts a load still running. */
 export class LoadView extends Command.Service<LoadView>()("TaskBrowser/LoadView", {
-  args: { view: ViewDef, select: Schema.NullOr(Schema.String) },
+  args: { view: ViewQuery, select: Schema.NullOr(Schema.String) },
   success: TaskViewMessage,
   mode: "switch",
 }) {
@@ -226,8 +226,10 @@ export class LoadView extends Command.Service<LoadView>()("TaskBrowser/LoadView"
       return ({ view, select }) =>
         tatr.view(view).pipe(
           Effect.map((segments) => TaskViewMessage.Loaded({ segments, select })),
+          // Named after the view the query came from, which may be one this
+          // view excepts.
           Effect.catchTag("InvalidQuery", (err) =>
-            viewFailed(view)({
+            viewFailed({ name: err.view ?? view.name })({
               message:
                 err.segment === undefined
                   ? `filter does not parse: ${err.message}`
@@ -242,7 +244,7 @@ export class LoadView extends Command.Service<LoadView>()("TaskBrowser/LoadView"
 
 /** Deletes tasks, all or none. Tracked by the repo's vcs, so it does not ask. */
 export class RemoveTasks extends Command.Service<RemoveTasks>()("TaskBrowser/RemoveTasks", {
-  args: { view: ViewDef, ids: Schema.Array(Schema.String) },
+  args: { view: ViewQuery, ids: Schema.Array(Schema.String) },
   success: TaskViewMessage,
 }) {
   static readonly layer = this.toLayer(
@@ -264,7 +266,7 @@ export class RemoveTasks extends Command.Service<RemoveTasks>()("TaskBrowser/Rem
 /** One command line change applied to every task it targets, in turn. */
 export class ApplyChange extends Command.Service<ApplyChange>()("TaskBrowser/ApplyChange", {
   args: {
-    view: ViewDef,
+    view: ViewQuery,
     ids: Schema.Array(Schema.String),
     addTags: Schema.optionalKey(Schema.Array(Schema.String)),
     removeTags: Schema.optionalKey(Schema.Array(Schema.String)),
