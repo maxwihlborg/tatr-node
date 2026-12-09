@@ -4,6 +4,7 @@ title:
   `[[<id>]]`
 priority: 50
 tags: mcp, scope
+closed: true
 ---
 
 when linking to other task using the markdown [[link]] syntax allows the lsp

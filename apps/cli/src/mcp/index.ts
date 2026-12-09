@@ -2,7 +2,7 @@ import { Layer, Logger } from "effect";
 import { McpProtocol, McpServer } from "effect/ai";
 
 import { AppService, ConfigService, FileUtils, Formatter, Mint } from "../services/index.ts";
-import { TaskHandlers, TaskToolkit } from "./tools.ts";
+import { TaskHandlers, TaskToolkit, linking } from "./tools.ts";
 
 /**
  * The protocol owns stdout, and reading a task with bad front matter logs about
@@ -19,6 +19,7 @@ const McpLayer = McpServer.toolkit(TaskToolkit).pipe(
       name: "tatr",
       version: __VERSION__,
       protocols: [McpProtocol.v2025_06_18],
+      instructions: `Tasks are markdown files in the repo, one per id. ${linking}.`,
     }),
   ),
   Layer.provideMerge(Layer.succeed(Logger.LogToStderr, true)),

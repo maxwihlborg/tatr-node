@@ -15,6 +15,10 @@ import {
 } from "../services/index.ts";
 import { TaskDetail, TaskSummary, TaskToolError } from "./schema.ts";
 
+/** How a body refers to another task: the form the lsp follows to it. */
+export const linking =
+  "Refer to another task as [[<id>]] with its full id, which an editor can follow to it; never an abbreviated id, which stops naming one task as more arrive";
+
 /**
  * Where to look. A server is started once and asked about whatever repo the
  * agent is working in, so the caller says which that is rather than the process
@@ -181,7 +185,7 @@ export const CreateTask = Tool.make("create_task", {
     body: Schema.String.pipe(
       Schema.optionalKey,
       Schema.annotate({
-        description: "Markdown body, written under the front matter",
+        description: `Markdown body, written under the front matter. ${linking}`,
       }),
     ),
     files: Schema.Array(Schema.String).pipe(
@@ -287,7 +291,7 @@ export const UpdateTask = Tool.make("update_task", {
     body: Schema.String.pipe(
       Schema.optionalKey,
       Schema.annotate({
-        description: "Markdown body, replacing the whole of the current one",
+        description: `Markdown body, replacing the whole of the current one. ${linking}`,
       }),
     ),
     patch: Schema.Array(Patch).pipe(
