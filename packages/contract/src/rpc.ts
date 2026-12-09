@@ -40,6 +40,13 @@ export const TatrRpcs = RpcGroup.make(
     success: Segments,
     error: InvalidQuery,
   }),
+  /** Where a task lives, for handing to an editor. Unlike `Get` it does not
+   * read the file, so one whose front matter is broken can still be fixed. */
+  Rpc.make("Locate", {
+    payload: TaskId,
+    success: Schema.Struct({ file: Schema.String }),
+    error: TaskNotFound,
+  }),
   Rpc.make("Get", {
     payload: TaskId,
     success: TaskDetail,
@@ -54,6 +61,13 @@ export const TatrRpcs = RpcGroup.make(
     },
     success: Schema.Struct(TaskId),
     error: WriteFailure,
+  }),
+  /** A task written out in full, front matter and body, the way its file
+   * would read: what a front end gets back from an editor. */
+  Rpc.make("CreateFromText", {
+    payload: { text: Schema.String },
+    success: Schema.Struct(TaskId),
+    error: Schema.Union([TaskParseError, TaskWriteError, ConfigError]),
   }),
   Rpc.make("Update", {
     payload: {

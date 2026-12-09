@@ -35,11 +35,11 @@ const run = <A, E>(
   effect: Effect.Effect<A, E, FileSystem.FileSystem | import("effect").Scope.Scope>,
 ) => effect.pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
-const segment = (
-  name: string,
-  match?: string,
-  status: "open" | "closed" | "all" = "open",
-) => ({ name, match: Option.fromUndefinedOr(match), status });
+const segment = (name: string, match?: string, status: "open" | "closed" | "all" = "open") => ({
+  name,
+  match: Option.fromUndefinedOr(match),
+  status,
+});
 
 /** Names, and the titles in each, as the tui would list them. */
 const titlesOf = (result: Segments) =>
@@ -164,6 +164,55 @@ describe("rpc", () => {
           closed: false,
         });
         expect(task.body.trim()).toBe("Body.");
+      }),
+    ),
+  );
+
+  it.effect("creates a task from the text an editor hands back", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const { id } = yield* client.CreateFromText({
+          text: "---\ntitle: From an editor\npriority: 70\ntags: tui, Draft\n---\n\nThe body.\n",
+        });
+        const task = yield* client.Get({ id });
+
+        expect(task.info).toEqual({
+          title: "From an editor",
+          priority: 70,
+          tags: ["tui", "draft"],
+          closed: false,
+        });
+        expect(task.body.trim()).toBe("The body.");
+      }),
+    ),
+  );
+
+  it.effect("locates a task's file, even one it cannot parse", () =>
+    run(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { client, taskDir } = yield* clientInRepo();
+        yield* fs.writeFileString(`${taskDir}/DABPE001081G8.md`, "no front matter\n");
+
+        const { file } = yield* client.Locate({ id: "DABPE001081G8" });
+        const missing = yield* Effect.flip(client.Locate({ id: "DABPE001081G0" }));
+
+        expect(file.endsWith("/tasks/DABPE001081G8.md")).toBe(true);
+        expect(missing._tag).toBe("TaskNotFound");
+      }),
+    ),
+  );
+
+  it.effect("refuses a draft without a title", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const err = yield* Effect.flip(
+          client.CreateFromText({ text: "---\ntitle:\npriority: 50\ntags:\n---\n" }),
+        );
+
+        expect(err._tag).toBe("TaskParseError");
       }),
     ),
   );

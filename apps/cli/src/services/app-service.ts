@@ -11,6 +11,7 @@ import {
   Option,
   Stream,
   Struct,
+  PlatformError,
 } from "effect";
 import { Prompt } from "effect/cli";
 import * as FileSystem from "effect/FileSystem";
@@ -262,7 +263,12 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
       );
     }
 
-    function parseFullTask(file: string) {
+    /** A task file, or bytes standing in for one, such as a draft a front end
+     * holds that has no file in the task dir yet. */
+    function parseFullTask(
+      file: string,
+      source: Stream.Stream<Uint8Array, PlatformError.PlatformError> = fs.stream(file),
+    ) {
       type State = Data.TaggedEnum<{
         Open: {};
         Header: {
@@ -277,7 +283,7 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
       }>;
       const State = Data.taggedEnum<State>();
 
-      return fs.stream(file).pipe(
+      return source.pipe(
         Stream.decodeText(),
         Stream.splitLines,
         Stream.runFoldEffect(
@@ -358,6 +364,10 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
         ),
         Effect.map((content) => TaskWithBody.make(content)),
       );
+    }
+
+    function parseFullText(file: string, text: string) {
+      return parseFullTask(file, Stream.make(new TextEncoder().encode(text)));
     }
 
     function referencesOf(root: string, id: string) {
@@ -462,6 +472,7 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
       listFilesIn,
       listTaskIdsIn,
       parseFullTask,
+      parseFullText,
       parseTask,
       readTask,
       referencesOf,

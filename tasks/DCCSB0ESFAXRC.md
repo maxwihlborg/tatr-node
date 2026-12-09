@@ -2,6 +2,7 @@
 title: Tatr TUI
 priority: 50
 tags: active
+closed: true
 ---
 
 A separate `tatr-tui` built on top of the `tatr rpc` command

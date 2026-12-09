@@ -1,11 +1,11 @@
 import { OpenTui, OpenTuiCommand, OpenTuiSubscription } from "@effect/ui-opentui";
 import { getTreeSitterClient } from "@opentui/core";
 import { Segments, TaskDetail, type TaskInfo } from "@tatr-node/contract";
-import { Effect, Option, Schema } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command, Component, Renderer, UiSchema } from "effect/ui";
 
 import { PreviewPlacement } from "../schema.ts";
-import { TatrService } from "../services/index.ts";
+import { Editor, TatrService, Terminal } from "../services/index.ts";
 import { registerCodeStyles, theme } from "./theme.ts";
 
 // At or above this many columns the preview sits to the right of the list.
@@ -30,6 +30,11 @@ const TaskBrowserMessage = UiSchema.TaggedEnum({
   RequestedQuit: {},
   LoadedPreview: { detail: TaskDetail },
   PreviewFailed: { id: Schema.String, message: Schema.String },
+  RequestedCreate: {},
+  RequestedEdit: {},
+  Saved: { id: Schema.String, segments: Segments },
+  SaveCancelled: {},
+  SaveFailed: { message: Schema.String },
 });
 
 const Viewport = OpenTui.ref("TaskBrowser.viewport", "scrollbox");
@@ -40,9 +45,6 @@ const PreviewMarkdown = OpenTui.ref("TaskBrowser.previewMarkdown", "markdown");
 const previewStep = 3;
 const Selected = OpenTui.ref("TaskBrowser.selected", "box");
 
-/** Keeps the selected row `scrollMargin` rows inside the list, after the render
- * that moved it has committed. OpenTUI does the arithmetic, and again once the
- * next layout lands. */
 /** Colours code in the preview, once the markdown it lives in has rendered. */
 const StyleCode = Command.make("TaskBrowser/StyleCode", {}, () =>
   Effect.gen(function* () {
@@ -57,6 +59,9 @@ const StyleCode = Command.make("TaskBrowser/StyleCode", {}, () =>
   }),
 );
 
+/** Keeps the selected row `scrollMargin` rows inside the list, after the render
+ * that moved it has committed. OpenTUI does the arithmetic, and again once the
+ * next layout lands. */
 const Reveal = Command.make("TaskBrowser/Reveal", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
@@ -97,6 +102,82 @@ export class LoadPreview extends Command.Service<LoadPreview>()("TaskBrowser/Loa
   );
 }
 
+const saveFailed = (err: { readonly message: string }) =>
+  Effect.succeed(TaskBrowserMessage.SaveFailed({ message: err.message }));
+
+const draftTemplate = "---\ntitle:\npriority: 50\ntags:\n---\n";
+
+/**
+ * A new task written in `$EDITOR`: a draft in a temporary file, which the cli
+ * mints an id for and saves once the editor exits. A draft left as it was is
+ * nothing asked for.
+ */
+export class CreateTask extends Command.Service<CreateTask>()("TaskBrowser/CreateTask", {
+  success: TaskBrowserMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const tatr = yield* TatrService;
+      const terminal = yield* Terminal;
+      const editor = yield* Editor;
+      const fs = yield* FileSystem.FileSystem;
+
+      return () =>
+        Effect.gen(function* () {
+          const file = yield* fs.makeTempFileScoped({ prefix: "tatr-", suffix: ".md" });
+          yield* fs.writeFileString(file, draftTemplate);
+          yield* terminal.suspended(editor.open(file));
+
+          const text = yield* fs.readFileString(file);
+
+          if (text.trim() === draftTemplate.trim()) {
+            return TaskBrowserMessage.SaveCancelled();
+          }
+
+          const { id } = yield* tatr.createFromText(text);
+          return TaskBrowserMessage.Saved({ id, segments: yield* tatr.segments });
+        }).pipe(
+          Effect.scoped,
+          Effect.catchTags({
+            EditorError: saveFailed,
+            TaskParseError: saveFailed,
+            TaskWriteError: saveFailed,
+            ConfigError: saveFailed,
+          }),
+          Effect.orDie,
+        );
+    }),
+  );
+}
+
+/**
+ * A task's own file opened in `$EDITOR`, as `tatr open` does. Located rather
+ * than read, so a task whose front matter is broken can be opened to fix it.
+ */
+export class EditTask extends Command.Service<EditTask>()("TaskBrowser/EditTask", {
+  args: { id: Schema.String },
+  success: TaskBrowserMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const tatr = yield* TatrService;
+      const terminal = yield* Terminal;
+      const editor = yield* Editor;
+
+      return ({ id }) =>
+        Effect.gen(function* () {
+          const { file } = yield* tatr.locate(id);
+          yield* terminal.suspended(editor.open(file));
+
+          return TaskBrowserMessage.Saved({ id, segments: yield* tatr.segments });
+        }).pipe(
+          Effect.catchTags({ EditorError: saveFailed, TaskNotFound: saveFailed }),
+          Effect.orDie,
+        );
+    }),
+  );
+}
+
 export const TaskBrowser = OpenTui.component({
   name: "TaskBrowser",
   props: Schema.Struct({
@@ -115,6 +196,10 @@ export const TaskBrowser = OpenTui.component({
     width: Schema.Number,
     preview: Schema.NullOr(TaskDetail),
     previewError: Schema.NullOr(Schema.String),
+    // Reloaded after a create, so a new task shows up without a restart.
+    segments: Segments,
+    // Why the last create or edit did not land, until the next one or a move.
+    notice: Schema.NullOr(Schema.String),
   }),
   message: TaskBrowserMessage,
 }).make({
@@ -127,6 +212,8 @@ export const TaskBrowser = OpenTui.component({
       width: $.props.width,
       preview: null,
       previewError: null,
+      segments: $.props.segments,
+      notice: null,
     });
 
     return selectedId === null ? next : next.run(LoadPreview.make({ id: selectedId }));
@@ -134,11 +221,11 @@ export const TaskBrowser = OpenTui.component({
   update: {
     // Moving clears the old preview, loads the new one and keeps the row in view.
     Moved: ($, { to }) => {
-      const id = target($.props.segments, $.model.selectedId, to);
+      const id = target($.model.segments, $.model.selectedId, to);
 
       return id === null || id === $.model.selectedId
         ? $.model
-        : $.evolve({ selectedId: id, preview: null, previewError: null }).run(
+        : $.evolve({ selectedId: id, preview: null, previewError: null, notice: null }).run(
             Reveal.make(),
             LoadPreview.make({ id }),
           );
@@ -165,6 +252,17 @@ export const TaskBrowser = OpenTui.component({
         : $.model,
     PreviewFailed: ($, { id, message }) =>
       id === $.model.selectedId ? $.evolve({ preview: null, previewError: message }) : $.model,
+    RequestedCreate: ($) => $.run(CreateTask.make()),
+    RequestedEdit: ($) =>
+      $.model.selectedId === null ? $.model : $.run(EditTask.make({ id: $.model.selectedId })),
+    // The task is selected, so the cursor lands where it was filed.
+    Saved: ($, { id, segments }) =>
+      $.evolve({ segments, selectedId: id, preview: null, previewError: null, notice: null }).run(
+        Reveal.make(),
+        LoadPreview.make({ id }),
+      ),
+    SaveCancelled: ($) => $.model,
+    SaveFailed: ($, { message }) => $.evolve({ notice: message }),
   },
   subscriptions: () => [
     OpenTuiSubscription.onResize(({ width }) => TaskBrowserMessage.Resized({ width })),
@@ -185,11 +283,13 @@ export const TaskBrowser = OpenTui.component({
       { key: "h", message: TaskBrowserMessage.PressedBack() },
       { key: "p", shift: false, message: TaskBrowserMessage.Placed({ at: "right" }) },
       { key: "p", shift: true, message: TaskBrowserMessage.Placed({ at: "bottom" }) },
+      { key: "c", message: TaskBrowserMessage.RequestedCreate() },
+      { key: "e", message: TaskBrowserMessage.RequestedEdit() },
       { key: "q", message: TaskBrowserMessage.RequestedQuit() },
     ]),
   ],
   view: (h, model) => {
-    const { tasks, unique, segments } = h.props.segments;
+    const { tasks, unique, segments } = model.segments;
     const split = isSplit(model.width, model.placement);
     const below = split && model.placement === "bottom";
     const showList = split || model.screen === "list";
@@ -343,11 +443,16 @@ export const TaskBrowser = OpenTui.component({
     const footer = h.text
       .style({ wrapMode: "none", truncate: true, paddingX: 1, flexShrink: 0 })
       .children(
+        ...(model.notice === null
+          ? []
+          : [h.span.style({ fg: theme.error }).children(`${model.notice.split("\n")[0]}  `)]),
         ...keyHint("j/k", "move"),
         ...keyHint("[/]", "segment"),
         ...keyHint("g/G", "top/bottom"),
         ...keyHint("J/K", "scroll preview"),
         ...keyHint("p/P", "preview right/bottom"),
+        ...keyHint("c", "new"),
+        ...keyHint("e", "edit"),
         ...(split
           ? []
           : model.screen === "list"
@@ -360,7 +465,7 @@ export const TaskBrowser = OpenTui.component({
       .style({ wrapMode: "none", paddingX: 1, flexShrink: 0 })
       .children(
         h.b.style({ fg: theme.accent }).children("tatr"),
-        h.span.style({ fg: theme.muted }).children(`  ${ordered(h.props.segments).length} listed`),
+        h.span.style({ fg: theme.muted }).children(`  ${ordered(model.segments).length} listed`),
       );
 
     return h.box

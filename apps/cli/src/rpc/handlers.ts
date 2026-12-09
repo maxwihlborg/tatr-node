@@ -135,7 +135,8 @@ export function RpcHandlers(root: string) {
                   Effect.map((ops) => Query.filter(ops)),
                   Effect.catchTag(
                     "CompileError",
-                    (err) => new InvalidQuery({ query, segment: segment.name, message: err.message }),
+                    (err) =>
+                      new InvalidQuery({ query, segment: segment.name, message: err.message }),
                   ),
                 ),
             }),
@@ -146,8 +147,7 @@ export function RpcHandlers(root: string) {
 
           for (const task of yield* listSorted()) {
             const index = segments.findIndex(
-              (segment, i) =>
-                statusAllows(segment.status, task.info.closed) && matchers[i]!(task),
+              (segment, i) => statusAllows(segment.status, task.info.closed) && matchers[i]!(task),
             );
 
             if (index !== -1) {
@@ -160,10 +160,14 @@ export function RpcHandlers(root: string) {
 
           return Segments.make({
             tasks,
-            unique: Object.fromEntries(Object.keys(tasks).map((id) => [id, lengths.get(id) ?? id.length])),
+            unique: Object.fromEntries(
+              Object.keys(tasks).map((id) => [id, lengths.get(id) ?? id.length]),
+            ),
             segments: segments.map((segment, i) => ({ name: segment.name, ids: ids[i]! })),
           });
         }),
+
+        Locate: ({ id }) => Effect.map(fileOf(id), (file) => ({ file })),
 
         Get: Effect.fnUntraced(function* ({ id }) {
           const task = yield* app.parseFullTask(yield* fileOf(id));
@@ -184,6 +188,28 @@ export function RpcHandlers(root: string) {
             .pipe(
               // A freshly minted id that is taken, or the file just written not
               // reading back, are bugs rather than anything the client did.
+              Effect.catchTags({
+                TaskAlreadyExistError: Effect.die,
+                TaskError: Effect.die,
+                PlatformError: Effect.die,
+              }),
+            );
+
+          return { id };
+        }),
+
+        CreateFromText: Effect.fnUntraced(function* ({ text }) {
+          const draft = yield* app.parseFullText("new task", text);
+          const id = yield* Effect.orDie(mint.nextId);
+
+          yield* app
+            .saveTaskIn(context, id, {
+              title: draft.info.title,
+              tags: Option.some(draft.info.tags),
+              priority: Option.some(draft.info.priority),
+              body: Option.liftPredicate(draft.body.trim(), (body) => body !== ""),
+            })
+            .pipe(
               Effect.catchTags({
                 TaskAlreadyExistError: Effect.die,
                 TaskError: Effect.die,

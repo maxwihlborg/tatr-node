@@ -61,6 +61,8 @@ part that names the task highlighted.
 | `[` / `]`     | Previous and next segment           |
 | `J` / `K`     | Scroll the preview                  |
 | `p` / `P`     | Preview on the right, at the bottom |
+| `c`           | Write a new task in `$EDITOR`       |
+| `e`           | Edit the selected task in `$EDITOR` |
 | `enter` / `l` | Open the preview, below 100 columns |
 | `esc` / `h`   | Back to the list                    |
 | `q`           | Quit                                |

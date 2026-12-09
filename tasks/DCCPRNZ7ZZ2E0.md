@@ -2,6 +2,7 @@
 title: Contract rpc
 priority: 50
 tags: scope, rpc
+closed: true
 ---
 
 We now have a tui stub package, the idea is that tui gets its data by spawning

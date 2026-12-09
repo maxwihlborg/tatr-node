@@ -12,6 +12,7 @@ export const theme = {
   borderFocused: RGBA.fromIndex(4),
   // The unique tail of an id, the yellow `tatr ls` uses.
   unique: RGBA.fromIndex(3),
+  error: RGBA.fromIndex(1),
 };
 
 /**

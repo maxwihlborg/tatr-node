@@ -35,7 +35,15 @@ export class TatrService extends Context.Service<TatrService>()("@tatr/tui/TatrS
       return client.Get({ id });
     }
 
-    return { config, segments, get };
+    function locate(id: string) {
+      return client.Locate({ id });
+    }
+
+    function createFromText(text: string) {
+      return client.CreateFromText({ text });
+    }
+
+    return { config, segments, get, createFromText, locate };
   }),
 }) {
   static layer = Layer.effect(this, this.make);

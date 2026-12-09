@@ -2,26 +2,31 @@ import { OpenTuiHost } from "@effect/ui-opentui";
 import { layerSerialization } from "@tatr-node/contract";
 import { Effect, Layer } from "effect";
 import { RpcClient } from "effect/rpc";
+import { Renderer } from "effect/ui";
 
-import { TatrClient, TatrService } from "../services/index.ts";
-import { LoadPreview, TaskBrowser } from "./TaskBrowser.ts";
+import { Editor, TatrClient, TatrService, Terminal } from "../services/index.ts";
+import { CreateTask, EditTask, LoadPreview, TaskBrowser } from "./TaskBrowser.ts";
 
-const TuiLayer = LoadPreview.layer.pipe(
-  Layer.provideMerge(TatrService.layer),
+const TuiLayer = Layer.mergeAll(LoadPreview.layer, CreateTask.layer, EditTask.layer).pipe(
+  Layer.provideMerge(Layer.mergeAll(TatrService.layer, Terminal.layer, Editor.layer)),
   Layer.provide(TatrClient.layer),
   Layer.provide(RpcClient.layerProtocolSocket()),
   Layer.provide(layerSerialization),
   Layer.provide(TatrClient.layerSocket),
 );
 
+/** `OpenTuiHost.run`, on a renderer `Terminal` owns so it can be suspended. */
 export const run = Effect.gen(function* () {
   const tatr = yield* TatrService;
+  const terminal = yield* Terminal;
   const config = yield* tatr.config;
   const segments = yield* tatr.segments;
 
-  yield* OpenTuiHost.run(TaskBrowser, {
-    segments,
-    preview: config.preview,
-    width: process.stdout.columns || 80,
-  });
-}).pipe(Effect.provide(TuiLayer));
+  yield* Renderer.mount(
+    TaskBrowser,
+    { segments, preview: config.preview, width: terminal.renderer.width || 80 },
+    terminal.renderer.root,
+  ).pipe(Effect.provide(OpenTuiHost.layerFromRenderer(terminal.renderer)));
+
+  yield* terminal.destroyed;
+}).pipe(Effect.scoped, Effect.provide(TuiLayer));
