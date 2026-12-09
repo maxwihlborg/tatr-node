@@ -1,3 +1,4 @@
+import { TaskParseError, TaskParseErrorReason, TaskWriteError } from "@tatr-node/contract";
 import {
   Array,
   Cause,
@@ -10,20 +11,19 @@ import {
   Option,
   Stream,
   Struct,
-  Schema,
-  PlatformError,
 } from "effect";
+import { Prompt } from "effect/cli";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import { Prompt } from "effect/unstable/cli";
-import { matchingIds } from "../lib/abbrev.js";
-import { normalizeCrock32 } from "../lib/schema.js";
-import { idAt } from "../lib/marker.js";
-import { TaskInfo, type Task, TaskWithBody } from "../schema.js";
-import { ConfigService, type TatrContext } from "./config-service.js";
-import { Formatter } from "./formatter.js";
-import { FileUtils } from "./file-utils.js";
 import type { QuitError } from "effect/Terminal";
+
+import { matchingIds } from "../lib/abbrev.ts";
+import { idAt } from "../lib/marker.ts";
+import { normalizeCrock32 } from "../lib/schema.ts";
+import { TaskInfo, type Task, TaskWithBody } from "../schema.ts";
+import { ConfigService, type TatrContext } from "./config-service.ts";
+import { FileUtils } from "./file-utils.ts";
+import { Formatter } from "./formatter.ts";
 
 export class TaskAlreadyExistError extends Data.TaggedError("TaskAlreadyExistError")<{
   readonly id: string;
@@ -41,37 +41,6 @@ export class TaskIdError extends Data.TaggedError("TaskIdError")<{
       `${this.id} is ambiguous, it could be any of:`,
       ...this.candidates.map((n) => `  ${n.id}: ${n.title}`),
     ].join("\n");
-  }
-}
-
-export type TaskParseErrorReason = Data.TaggedEnum<{
-  YamlParseError: { cause: Schema.SchemaError };
-  PlatformError: { cause: PlatformError.PlatformError };
-  Invalid: { message: string };
-}>;
-export const TaskParseErrorReason = Data.taggedEnum<TaskParseErrorReason>();
-
-export class TaskParseError extends Data.TaggedError("TaskParseError")<{
-  file: string;
-  reason: TaskParseErrorReason;
-}> {
-  override get message() {
-    return `${this.file}: ${TaskParseErrorReason.$match(this.reason, {
-      Invalid: (reason) => reason.message,
-      YamlParseError: (reason) => reason.cause.message,
-      PlatformError: (reason) => reason.cause.message,
-    })}`;
-  }
-}
-
-/** The write side of `TaskParseError`: front matter that will not encode, which
- * is a task the caller described wrongly rather than a file that is wrong. */
-export class TaskWriteError extends Data.TaggedError("TaskWriteError")<{
-  file: string;
-  cause: Schema.SchemaError;
-}> {
-  override get message() {
-    return `${this.file}: ${this.cause.message}`;
   }
 }
 
@@ -320,7 +289,7 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
                   return Effect.fail(
                     new TaskParseError({
                       file,
-                      reason: TaskParseErrorReason.Invalid({
+                      reason: TaskParseErrorReason.cases.Invalid.make({
                         message: "No yaml frontmatter",
                       }),
                     }),
@@ -351,7 +320,7 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
                   onFailure: (err) =>
                     new TaskParseError({
                       file,
-                      reason: TaskParseErrorReason.YamlParseError({
+                      reason: TaskParseErrorReason.cases.YamlParseError.make({
                         cause: err,
                       }),
                     }),
@@ -371,7 +340,7 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
           Effect.fail(
             new TaskParseError({
               file,
-              reason: TaskParseErrorReason.PlatformError({
+              reason: TaskParseErrorReason.cases.PlatformError.make({
                 cause,
               }),
             }),
@@ -382,7 +351,7 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
           () =>
             new TaskParseError({
               file,
-              reason: TaskParseErrorReason.Invalid({
+              reason: TaskParseErrorReason.cases.Invalid.make({
                 message: "No closing frontmatter",
               }),
             }),
@@ -429,6 +398,13 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
       );
     }
 
+    function writeTaskFile(file: string, text: string) {
+      return Effect.mapError(
+        fs.writeFileString(file, text),
+        (cause) => new TaskWriteError({ file, cause }),
+      );
+    }
+
     const saveTaskIn = Effect.fnUntraced(function* (
       context: TatrContext,
       id: string,
@@ -440,7 +416,7 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
 
       yield* formatTask(filePath, task).pipe(
         Effect.flatMap((text) => formatter.format(context, filePath, text)),
-        Effect.flatMap((text) => fs.writeFileString(filePath, text)),
+        Effect.flatMap((text) => writeTaskFile(filePath, text)),
       );
 
       return yield* readTask(context.taskDir, filePath);
@@ -464,7 +440,7 @@ export class AppService extends Context.Service<AppService>()("@tatr/cli/AppServ
           onSuccess: (matter) => ["---", matter.trimEnd(), "---", next.body].join("\n"),
         }),
         Effect.flatMap((text) => formatter.format(context, file, text)),
-        Effect.flatMap((text) => fs.writeFileString(file, text)),
+        Effect.flatMap((text) => writeTaskFile(file, text)),
       );
     });
 

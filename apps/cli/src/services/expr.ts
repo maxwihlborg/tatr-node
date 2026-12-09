@@ -1,5 +1,6 @@
 import { Data, Effect } from "effect";
-import { ParseError } from "../lib/parser.js";
+
+import { ParseError } from "../lib/parser.ts";
 
 export const Kind = {
   Int: "int",

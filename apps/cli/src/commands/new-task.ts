@@ -1,7 +1,7 @@
 import { Console, Effect, Layer, Option, pipe, Stdio, Stream, String } from "effect";
-import { Argument, Command, Flag } from "effect/unstable/cli";
-import { formatFlag, tagFlag } from "../common/flags.js";
-import { unreachable } from "../lib/functions.js";
+import { Argument, Command, Flag } from "effect/cli";
+import { formatFlag, tagFlag } from "../common/flags.ts";
+import { unreachable } from "../lib/functions.ts";
 import {
   AppService,
   ConfigService,
@@ -9,7 +9,7 @@ import {
   FileUtils,
   Formatter,
   Mint,
-} from "../services/index.js";
+} from "../services/index.ts";
 
 const NewLayer = Layer.mergeAll(AppService.layer, Editor.layer, Mint.layer).pipe(
   Layer.provide(Formatter.layer),

@@ -37,7 +37,8 @@
   },
   "scripts": {
     "prepack": "pnpm run build",
-    "build": "tsc -b && rolldown -c",
+    "build": "tsc && rolldown -c rolldown.config.ts",
+    "dev": "node --import=./dev.mjs ./src/index.ts",
     "lint": "oxlint",
     "format": "oxfmt **/*.{ts,md,json}",
     "watch": "rolldown -c --no-minify --watch"
@@ -45,7 +46,8 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:core",
     "@effect/vitest": "catalog:core",
-    "@total-typescript/tsconfig": "catalog:core",
+    "@tatr-node/contract": "workspace:*",
+    "@tatr-node/tsconfig": "workspace:*",
     "@types/node": "catalog:core",
     "colorette": "catalog:cli",
     "effect": "catalog:core",

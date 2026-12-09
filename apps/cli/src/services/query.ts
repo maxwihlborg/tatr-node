@@ -1,10 +1,11 @@
 import { Data, Effect, Option, Order, Predicate } from "effect";
 import type { NonEmptyArray, NonEmptyReadonlyArray } from "effect/Array";
 import { dual } from "effect/Function";
-import { isSubsequence, unreachable } from "../lib/functions.js";
-import * as P from "../lib/parser.js";
-import type { Task } from "../schema.js";
-import * as Expr from "./expr.js";
+
+import { isSubsequence, unreachable } from "../lib/functions.ts";
+import * as P from "../lib/parser.ts";
+import type { Task } from "../schema.ts";
+import * as Expr from "./expr.ts";
 
 export class CompileError extends Data.TaggedError("CompileError")<{
   input: string;

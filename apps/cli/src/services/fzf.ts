@@ -1,6 +1,7 @@
 import { Console, Context, Effect, Layer, Option, Path, pipe, Stream, String } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process";
-import { shellQuote } from "../lib/functions";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+import { shellQuote } from "../lib/functions.ts";
 
 export class Fzf extends Context.Service<Fzf>()("@tatr/cli/Fzf", {
   make: Effect.gen(function* () {

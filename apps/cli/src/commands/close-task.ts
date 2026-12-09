@@ -1,7 +1,7 @@
 import { Console, Effect, Layer, Struct, pipe } from "effect";
-import { Command } from "effect/unstable/cli";
-import { idArgument } from "../common/flags.js";
-import { AppService, ConfigService, FileUtils, Formatter } from "../services";
+import { Command } from "effect/cli";
+import { idArgument } from "../common/flags.ts";
+import { AppService, ConfigService, FileUtils, Formatter } from "../services/index.ts";
 
 const CloseLayer = AppService.layer.pipe(
   Layer.provide(Formatter.layer),

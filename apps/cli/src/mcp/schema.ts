@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { TaskWithBody, type Task } from "../schema.js";
+import { TaskWithBody, type Task } from "../schema.ts";
 
 /**
  * A task as a tool answers with it, which is a task without its `stat` or its

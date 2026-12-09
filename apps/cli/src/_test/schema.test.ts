@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { TaskInfo } from "../schema";
+import { TaskInfo } from "../schema.ts";
 
 const decode = Schema.decodeUnknownEffect(TaskInfo);
 

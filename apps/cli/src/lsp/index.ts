@@ -1,8 +1,9 @@
 import { Layer, Logger } from "effect";
-import { RpcServer } from "effect/unstable/rpc";
-import { AppService, ConfigService, FileUtils, Formatter, Mint } from "../services/index.js";
-import { LanguageServerRpcGroup, LanguageServerRpcHandlers } from "./rpc.js";
-import { layerLspRpcSerialization } from "./serialization.js";
+import { RpcServer } from "effect/rpc";
+
+import { AppService, ConfigService, FileUtils, Formatter, Mint } from "../services/index.ts";
+import { LanguageServerRpcGroup, LanguageServerRpcHandlers } from "./rpc.ts";
+import { layerLspRpcSerialization } from "./serialization.ts";
 
 const LspLayer = RpcServer.layer(LanguageServerRpcGroup).pipe(
   Layer.provide(LanguageServerRpcHandlers),
@@ -11,7 +12,7 @@ const LspLayer = RpcServer.layer(LanguageServerRpcGroup).pipe(
   Layer.provide(Formatter.layer),
   Layer.provide(ConfigService.layer),
   Layer.provide(FileUtils.layer),
-  Layer.provide(RpcServer.layerProtocolStdio),
+  Layer.provide(RpcServer.layerProtocolStdio()),
   Layer.provide(layerLspRpcSerialization),
   Layer.provideMerge(Layer.succeed(Logger.LogToStderr, true)),
 );

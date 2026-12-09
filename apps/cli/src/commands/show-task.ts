@@ -1,8 +1,8 @@
 import { Console, Effect, Layer, pipe } from "effect";
-import { Command } from "effect/unstable/cli";
-import { formatFlag, idArgument } from "../common/flags.js";
-import { unreachable } from "../lib/functions";
-import { AppService, ConfigService, FileUtils, Formatter, Printer } from "../services";
+import { Command } from "effect/cli";
+import { formatFlag, idArgument } from "../common/flags.ts";
+import { unreachable } from "../lib/functions.ts";
+import { AppService, ConfigService, FileUtils, Formatter, Printer } from "../services/index.ts";
 
 const ShowLayer = Layer.mergeAll(AppService.layer, Printer.layer).pipe(
   Layer.provide(Formatter.layer),

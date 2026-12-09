@@ -1,5 +1,5 @@
 import { Layer, Predicate } from "effect";
-import { RpcSerialization } from "effect/unstable/rpc";
+import { RpcSerialization } from "effect/rpc";
 
 const TERMINATOR = new Uint8Array([13, 10, 13, 10]);
 const CONTENT_LENGTH = /content-length:\s*(\d+)/i;

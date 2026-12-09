@@ -1,7 +1,7 @@
 import { Data, Option, Pipeable, Array, Result, Effect } from "effect";
 import { dual, type LazyArg } from "effect/Function";
 import { SingleShotGen } from "effect/Utils";
-import { mapUpsert } from "./functions.js";
+import { mapUpsert } from "./functions.ts";
 import type { NonEmptyReadonlyArray } from "effect/Array";
 
 export const TypeId = "@tatr/cli/parser" as const;

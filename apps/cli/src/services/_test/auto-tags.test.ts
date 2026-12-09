@@ -1,12 +1,13 @@
+import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import { NodeServices } from "@effect/platform-node";
-import { AutoTags } from "../../lib/auto-tags.js";
-import { AppService } from "../app-service.js";
-import { ConfigService, TatrConfig, type TatrContext } from "../config-service.js";
-import { FileUtils } from "../file-utils.js";
-import { Formatter } from "../formatter.js";
-import { Markers } from "../../lib/marker.js";
+
+import { AutoTags } from "../../lib/auto-tags.ts";
+import { Markers } from "../../lib/marker.ts";
+import { AppService } from "../app-service.ts";
+import { ConfigService, TatrConfig, type TatrContext } from "../config-service.ts";
+import { FileUtils } from "../file-utils.ts";
+import { Formatter } from "../formatter.ts";
 
 const TestLayer = AppService.layer.pipe(
   Layer.provide(Formatter.layer),

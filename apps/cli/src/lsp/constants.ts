@@ -1,4 +1,4 @@
-import { CompletionList, PositionRange } from "./schema";
+import { CompletionList, PositionRange } from "./schema.ts";
 
 // The client sends whole documents on open and deltas on change
 export const INCREMENTAL_SYNC = 2;

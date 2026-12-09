@@ -1,7 +1,7 @@
 import { Effect, Layer, pipe } from "effect";
-import { Command } from "effect/unstable/cli";
-import { idArgument } from "../common/flags.js";
-import { AppService, ConfigService, Editor, FileUtils, Formatter } from "../services/index.js";
+import { Command } from "effect/cli";
+import { idArgument } from "../common/flags.ts";
+import { AppService, ConfigService, Editor, FileUtils, Formatter } from "../services/index.ts";
 
 const OpenLayer = Layer.mergeAll(AppService.layer, Editor.layer).pipe(
   Layer.provide(Formatter.layer),

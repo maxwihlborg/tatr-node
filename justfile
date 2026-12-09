@@ -3,11 +3,20 @@ alias b := build
 alias t := test
 alias f := format
 alias pr := pull-request
+alias c := changeset
 
 @default:
     just --list
 
 install:
+    pnpm install
+
+changeset:
+    pnpm exec changeset
+
+# bump versions and changelogs; publishing stays with the tag workflow
+version:
+    pnpm exec changeset version
     pnpm install
 
 @approve:

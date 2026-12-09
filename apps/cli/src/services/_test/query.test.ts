@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-import type { Task } from "../../schema.js";
-import { compileQuery, filter } from "../query.js";
+
+import type { Task } from "../../schema.ts";
+import { compileQuery, filter } from "../query.ts";
 
 function taskWith(tags: ReadonlyArray<string>): Task {
   return {

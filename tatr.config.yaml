@@ -7,3 +7,14 @@ autoTags:
   apps/cli/src/mcp: mcp
   lua: nvim
   plugin: nvim
+tui:
+  segments:
+    - name: Review
+      match: .review
+    - name: In Progress
+      match: .active
+    - name: Todo
+      match: .scope
+    - name: Backlog
+    - name: Done
+      status: closed

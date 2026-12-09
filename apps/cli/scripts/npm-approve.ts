@@ -1,8 +1,8 @@
 #!/usr/bin/env -S node --experimental-strip-types
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Path, Schema } from "effect";
-import { Prompt } from "effect/unstable/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process";
+import { Prompt } from "effect/cli";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 /** What `npm stage list --json` answers with, per npm's own `logStageItem`. */
 class StageItem extends Schema.Opaque<StageItem>()(

@@ -1,5 +1,5 @@
 import { Array, Order } from "effect";
-import { normalizeCrock32 } from "./schema.js";
+import { normalizeCrock32 } from "./schema.ts";
 
 function reverse(text: string) {
   return globalThis.Array.from(text).reverse().join("");

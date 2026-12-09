@@ -1,6 +1,6 @@
 import { NodeStream } from "@effect/platform-node";
 import { Cause, Context, Effect, Layer, Order, Schema, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as find from "empathic/find";
 import fg from "fast-glob";
 

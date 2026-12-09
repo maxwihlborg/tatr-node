@@ -1,6 +1,6 @@
 import { Array, Console, Effect, Layer, Option, pipe, Schema, Stream, String } from "effect";
 import { Stdio } from "effect/Stdio";
-import { Command, Flag } from "effect/unstable/cli";
+import { Command, Flag } from "effect/cli";
 import {
   AppService,
   FileUtils,
@@ -9,11 +9,11 @@ import {
   Printer,
   Query,
   ConfigService,
-} from "../services/index.js";
-import { formatFlag, queryArgument, statusFlag } from "../common/flags.js";
-import { shortestUniqueSuffixes } from "../lib/abbrev.js";
-import { unreachable } from "../lib/functions.js";
-import { Task } from "../schema.js";
+} from "../services/index.ts";
+import { formatFlag, queryArgument, statusFlag } from "../common/flags.ts";
+import { shortestUniqueSuffixes } from "../lib/abbrev.ts";
+import { unreachable } from "../lib/functions.ts";
+import { Task } from "../schema.ts";
 
 const ListLayer = Layer.mergeAll(AppService.layer, Printer.layer, Fzf.layer).pipe(
   Layer.provide(Formatter.layer),

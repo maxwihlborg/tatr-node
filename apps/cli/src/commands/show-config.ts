@@ -1,6 +1,6 @@
 import { Console, Effect, Layer, pipe, Schema } from "effect";
-import { Command } from "effect/unstable/cli";
-import { ConfigService, FileUtils, TatrConfig } from "../services/index.js";
+import { Command } from "effect/cli";
+import { ConfigService, FileUtils, TatrConfig } from "../services/index.ts";
 
 const ConfigLayer = ConfigService.layer.pipe(Layer.provide(FileUtils.layer));
 

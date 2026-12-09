@@ -1,8 +1,8 @@
 import { Array, Console, Effect, Layer, Option, Stream, pipe } from "effect";
-import { Command, Flag } from "effect/unstable/cli";
-import type { Task } from "../schema.js";
-import { AppService, ConfigService, FileUtils, Formatter, Query } from "../services/index.js";
-import { queryArgument, statusFlag, tagFlag } from "../common/flags.js";
+import { Command, Flag } from "effect/cli";
+import type { Task } from "../schema.ts";
+import { AppService, ConfigService, FileUtils, Formatter, Query } from "../services/index.ts";
+import { queryArgument, statusFlag, tagFlag } from "../common/flags.ts";
 
 const TagLayer = AppService.layer.pipe(
   Layer.provide(Formatter.layer),

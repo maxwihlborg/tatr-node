@@ -1,6 +1,7 @@
 import { Config, Context, Data, Effect, Layer, Option } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process";
-import { shellQuote } from "../lib/functions.js";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+import { shellQuote } from "../lib/functions.ts";
 
 export class EditorError extends Data.TaggedError("EditorError")<{
   readonly editor: Option.Option<string>;

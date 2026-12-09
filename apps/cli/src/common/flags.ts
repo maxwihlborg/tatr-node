@@ -1,8 +1,8 @@
 import { Array, Option, Schema, String } from "effect";
 import type { NonEmptyReadonlyArray } from "effect/Array";
-import { Argument, Flag } from "effect/unstable/cli";
-import { TaskTagArray } from "../schema.js";
-import { Query } from "../services/index.js";
+import { Argument, Flag } from "effect/cli";
+import { TaskTagArray } from "../schema.ts";
+import { Query } from "../services/index.ts";
 
 export const idArgument = Argument.String("id").pipe(
   Argument.withDescription("Id of the task"), //

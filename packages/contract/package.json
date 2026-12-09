@@ -1,0 +1,38 @@
+{
+  "name": "@tatr-node/contract",
+  "version": "1.7.2",
+  "description": "The rpc contract between tatr and its front ends",
+  "license": "MIT",
+  "author": "Max Wihlborg",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maxwihlborg/tatr-node.git",
+    "directory": "packages/contract"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "prepack": "pnpm run build",
+    "build": "tsc",
+    "lint": "oxlint",
+    "format": "oxfmt **/*.{ts,json}"
+  },
+  "devDependencies": {
+    "@tatr-node/tsconfig": "workspace:*",
+    "@types/node": "catalog:core",
+    "effect": "catalog:core",
+    "oxlint": "catalog:core",
+    "typescript": "catalog:core"
+  },
+  "peerDependencies": {
+    "effect": "catalog:core"
+  }
+}

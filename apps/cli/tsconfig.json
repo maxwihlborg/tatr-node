@@ -1,5 +1,5 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "files": [],
-  "references": [{ "path": "./tsconfig.src.json" }, { "path": "./tsconfig.scripts.json" }]
+  "extends": "@tatr-node/tsconfig/app",
+  "include": ["src", "scripts", "rolldown.config.ts"]
 }

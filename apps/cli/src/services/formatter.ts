@@ -1,8 +1,11 @@
-import { Context, Effect, Layer, Option, Path, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process";
 import { createRequire } from "node:module";
-import { unreachable } from "../lib/functions.js";
-import { ConfigError, ConfigErrorReason, type TatrContext } from "./config-service.js";
+
+import { ConfigError, ConfigErrorReason } from "@tatr-node/contract";
+import { Context, Effect, Layer, Option, Path, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+import { unreachable } from "../lib/functions.ts";
+import type { TatrContext } from "./config-service.ts";
 
 /** The two calls made of it, rather than prettier's own types: it is the
  * formatted repo's dependency and not one of ours to import from. */
@@ -39,9 +42,12 @@ export class Formatter extends Context.Service<Formatter>()("@tatr/cli/Formatter
     }
 
     function invalid(context: TatrContext, cause: string) {
-      return new ConfigError(
-        ConfigErrorReason.Invalid({ path: context.configPath, cause: `formatter: ${cause}` }),
-      );
+      return new ConfigError({
+        reason: ConfigErrorReason.cases.Invalid.make({
+          path: context.configPath,
+          cause: `formatter: ${cause}`,
+        }),
+      });
     }
 
     /**

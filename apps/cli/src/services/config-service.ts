@@ -1,6 +1,6 @@
+import { ConfigError, ConfigErrorReason, TaskTag } from "@tatr-node/contract";
 import {
   Context,
-  Data,
   Path,
   Effect,
   Layer,
@@ -10,11 +10,11 @@ import {
   SchemaGetter,
   Option,
 } from "effect";
-import { FileUtils } from "./file-utils.js";
-import { fromCommaSeparated, fromYamlString, omitDefault } from "../lib/schema.js";
-import { AutoTags } from "../lib/auto-tags.js";
-import { Markers } from "../lib/marker.js";
-import { TaskTag } from "../schema.js";
+
+import { AutoTags } from "../lib/auto-tags.ts";
+import { Markers } from "../lib/marker.ts";
+import { fromCommaSeparated, fromYamlString, omitDefault } from "../lib/schema.ts";
+import { FileUtils } from "./file-utils.ts";
 
 export const CONFIG_NAME = "tatr.config.yaml";
 
@@ -42,47 +42,24 @@ const AutoTagsFromRecord = Schema.Record(Schema.String, fromCommaSeparated(TaskT
   }),
 );
 
-export type ConfigErrorReason = Data.TaggedEnum<{
-  AlreadyExist: { path: string };
-  Invalid: { path: string; cause: string };
-  NotFound: { name: string };
-  TaskDirNotFound: { path: string };
-  Unwritable: { path: string; cause: string };
-}>;
-
-export const ConfigErrorReason = Data.taggedEnum<ConfigErrorReason>();
-
-export class ConfigError extends Data.TaggedError("ConfigError")<{
-  readonly reason: ConfigErrorReason;
-  readonly message: string;
-}> {
-  constructor(reason: ConfigErrorReason) {
-    super({
-      reason,
-      message: ConfigErrorReason.$match(reason, {
-        NotFound: ({ name }) => `No '${name}' found here or in any parent directory`,
-        Invalid: ({ path, cause }) => `${path} is not a valid ${CONFIG_NAME}\n\n${cause}\n`,
-        AlreadyExist: ({ path }) => `${path} already exists, pass --force to overwrite it`,
-        TaskDirNotFound: ({ path }) => `Task dir ${path} is not a directory, run 'tatr init' first`,
-        Unwritable: ({ path, cause }) => `${path} could not be written\n\n${cause}\n`,
-      }),
-    });
-  }
-}
-
+/** Keys outside the schema are kept rather than dropped: they are sections for
+ * front ends such as the tui, which `tatr rpc` hands over as they are. */
 export class TatrConfig extends Schema.Opaque<TatrConfig>()(
-  Schema.Struct({
-    taskDir: Schema.String,
-    formatter: Schema.OptionFromOptionalKey(Schema.Literals(["oxfmt", "prettier", "dprint"])),
-    order: fromCommaSeparated(Schema.Trim).pipe(
-      Schema.withDecodingDefault(Effect.succeed(DEFAULT_ORDER)),
-    ),
-    markers: MarkersFromRecord.pipe(Schema.withDecodingDefault(Effect.succeed(DEFAULT_MARKERS))),
-    autoTags: AutoTagsFromRecord.pipe(
-      omitDefault((autoTags: AutoTags) => autoTags.isEmpty),
-      Schema.withDecodingDefault(Effect.succeed({})),
-    ),
-  }),
+  Schema.StructWithRest(
+    Schema.Struct({
+      taskDir: Schema.String,
+      formatter: Schema.OptionFromOptionalKey(Schema.Literals(["oxfmt", "prettier", "dprint"])),
+      order: fromCommaSeparated(Schema.Trim).pipe(
+        Schema.withDecodingDefault(Effect.succeed(DEFAULT_ORDER)),
+      ),
+      markers: MarkersFromRecord.pipe(Schema.withDecodingDefault(Effect.succeed(DEFAULT_MARKERS))),
+      autoTags: AutoTagsFromRecord.pipe(
+        omitDefault((autoTags: AutoTags) => autoTags.isEmpty),
+        Schema.withDecodingDefault(Effect.succeed({})),
+      ),
+    }),
+    [Schema.Record(Schema.String, Schema.Unknown)],
+  ),
 ) {
   static decodeYaml = Schema.decodeEffect(fromYamlString(this));
   static encodeYaml = Schema.encodeEffect(fromYamlString(this));
@@ -103,7 +80,8 @@ export class ConfigService extends Context.Service<ConfigService>()("@tatr/cli/C
     function findConfigPathFrom(rootUri?: string) {
       return Effect.mapError(
         fu.findFile(CONFIG_NAME, { cwd: rootUri }),
-        () => new ConfigError(ConfigErrorReason.NotFound({ name: CONFIG_NAME })),
+        () =>
+          new ConfigError({ reason: ConfigErrorReason.cases.NotFound.make({ name: CONFIG_NAME }) }),
       );
     }
 
@@ -111,9 +89,12 @@ export class ConfigService extends Context.Service<ConfigService>()("@tatr/cli/C
       return Effect.orDie(fs.readFileString(configPath)).pipe(
         Effect.flatMap(TatrConfig.decodeYaml),
         Effect.mapError((cause) => {
-          return new ConfigError(
-            ConfigErrorReason.Invalid({ path: configPath, cause: cause.message }),
-          );
+          return new ConfigError({
+            reason: ConfigErrorReason.cases.Invalid.make({
+              path: configPath,
+              cause: cause.message,
+            }),
+          });
         }),
       );
     }
@@ -123,7 +104,11 @@ export class ConfigService extends Context.Service<ConfigService>()("@tatr/cli/C
         Effect.succeed(path.resolve(path.dirname(configPath), config.taskDir)),
         Effect.tap((dirPath) =>
           Effect.when(
-            Effect.fail(new ConfigError(ConfigErrorReason.TaskDirNotFound({ path: dirPath }))),
+            Effect.fail(
+              new ConfigError({
+                reason: ConfigErrorReason.cases.TaskDirNotFound.make({ path: dirPath }),
+              }),
+            ),
             fs.stat(dirPath).pipe(
               Effect.map((n) => n.type !== "Directory"),
               Effect.orElseSucceed(() => true),
@@ -161,7 +146,11 @@ export class ConfigService extends Context.Service<ConfigService>()("@tatr/cli/C
       const configPath = path.join(root, CONFIG_NAME);
 
       yield* Effect.when(
-        Effect.fail(new ConfigError(ConfigErrorReason.AlreadyExist({ path: configPath }))),
+        Effect.fail(
+          new ConfigError({
+            reason: ConfigErrorReason.cases.AlreadyExist.make({ path: configPath }),
+          }),
+        ),
         options.force ? Effect.succeed(false) : fs.exists(configPath),
       );
 
@@ -179,9 +168,12 @@ export class ConfigService extends Context.Service<ConfigService>()("@tatr/cli/C
         }).pipe(
           Effect.mapError(
             (cause) =>
-              new ConfigError(
-                ConfigErrorReason.Unwritable({ path: configPath, cause: cause.message }),
-              ),
+              new ConfigError({
+                reason: ConfigErrorReason.cases.Unwritable.make({
+                  path: configPath,
+                  cause: cause.message,
+                }),
+              }),
           ),
         ),
       );

@@ -1,11 +1,11 @@
-export * as Query from "./query.js";
-export * as Expr from "./expr.js";
+export * as Query from "./query.ts";
+export * as Expr from "./expr.ts";
 
-export * from "./app-service.js";
-export * from "./config-service.js";
-export * from "./editor.js";
-export * from "./file-utils.js";
-export * from "./formatter.js";
-export * from "./fzf.js";
-export * from "./mint.js";
-export * from "./printer.js";
+export * from "./app-service.ts";
+export * from "./config-service.ts";
+export * from "./editor.ts";
+export * from "./file-utils.ts";
+export * from "./formatter.ts";
+export * from "./fzf.ts";
+export * from "./mint.ts";
+export * from "./printer.ts";

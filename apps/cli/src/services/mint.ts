@@ -1,5 +1,6 @@
 import { Context, pipe, DateTime, Effect, Layer, Schema, SchemaGetter } from "effect";
-import { fromCrock32String } from "../lib/schema";
+
+import { fromCrock32String } from "../lib/schema.ts";
 
 const TIME_OFFSET = 4;
 const RAND_BYTES = 4;
@@ -12,7 +13,7 @@ export class TemporalId extends Schema.Opaque<TemporalId>()(
       bytes: Schema.Uint8Array,
     }),
     Schema.encodeTo(
-      Schema.Uint8Array.check(Schema.isLengthBetween(ID_BYTE_LENGTH, ID_BYTE_LENGTH)),
+      Schema.Uint8Array.check(Schema.isBetweenLength(ID_BYTE_LENGTH, ID_BYTE_LENGTH)),
       {
         decode: SchemaGetter.transform((bytes) => ({
           created: DateTime.fromEpochSeconds(

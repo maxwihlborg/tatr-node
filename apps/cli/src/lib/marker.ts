@@ -21,10 +21,12 @@ export interface Marker {
 
 /** A marker word to the tags a task made from it carries, compiled once. */
 export class Markers {
+  readonly words: Record<string, ReadonlyArray<string>>;
   readonly pattern: Option.Option<RegExp>;
   private readonly tags: Map<string, ReadonlyArray<string>>;
 
-  constructor(readonly words: Record<string, ReadonlyArray<string>>) {
+  constructor(words: Record<string, ReadonlyArray<string>>) {
+    this.words = words;
     const escaped = Object.keys(words).map((word) => word.replace(ESCAPE, "\\$&"));
 
     this.pattern = Option.map(

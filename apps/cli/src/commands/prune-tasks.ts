@@ -1,7 +1,7 @@
 import { Console, Effect, FileSystem, Layer, Option, Stream, pipe } from "effect";
-import { Command, Flag } from "effect/unstable/cli";
-import { queryArgument, statusFlag } from "../common/flags.js";
-import { AppService, ConfigService, FileUtils, Formatter, Query } from "../services/index.js";
+import { Command, Flag } from "effect/cli";
+import { queryArgument, statusFlag } from "../common/flags.ts";
+import { AppService, ConfigService, FileUtils, Formatter, Query } from "../services/index.ts";
 
 const PruneLayer = AppService.layer.pipe(
   Layer.provide(Formatter.layer),

@@ -15,6 +15,8 @@ just build         # tsc && rolldown -> apps/cli/dist/index.js
 just test          # vitest
 just format        # oxfmt
 just pull-request  # format, lint and build — the gate before handing work over
+just changeset     # record a release note; cli and tui are versioned together
+just version       # apply the pending changesets to versions and changelogs
 just               # list the recipes, with their one letter aliases
 ```
 
@@ -24,7 +26,7 @@ the package, so there is no reason to `cd`:
 ```sh
 pnpm exec vitest --run -t "mints ids"            # one test by name
 pnpm exec turbo run lint                         # oxlint, fails on unused imports
-pnpm --filter tatr-node exec tsc -b              # typecheck alone, faster than build
+pnpm --filter tatr-node exec tsc                 # typecheck alone, faster than build
 ```
 
 Stay in the working directory you were given. Paths in the conversation are

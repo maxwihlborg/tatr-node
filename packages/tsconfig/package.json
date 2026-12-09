@@ -1,0 +1,8 @@
+{
+  "name": "@tatr-node/tsconfig",
+  "private": true,
+  "exports": {
+    "./app": "./app.tsconfig.json",
+    "./package": "./package.tsconfig.json"
+  }
+}

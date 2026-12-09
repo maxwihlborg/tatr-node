@@ -1,6 +1,6 @@
 import { Array, Effect, FileSystem, Optic, Option, Path, Ref, Schema, Stream } from "effect";
 import { constant } from "effect/Function";
-import { Rpc, RpcGroup } from "effect/unstable/rpc";
+import { Rpc, RpcGroup } from "effect/rpc";
 import type {
   CodeActionParams,
   CompletionParams,
@@ -13,10 +13,11 @@ import type {
 } from "vscode-languageserver-protocol";
 import { TextDocumentIdentifier } from "vscode-languageserver-protocol";
 import { TextDocument, type DocumentUri } from "vscode-languageserver-textdocument";
-import { runCollectSorted } from "../lib/functions.js";
-import { idAt, idSpanAt } from "../lib/marker.js";
-import { AppService, byLocation, ConfigService, Formatter, Mint } from "../services/index.js";
-import { EMPTY_COMPLETION, INCREMENTAL_SYNC, REFERENCE_ITEM, TASK_START } from "./constants.js";
+
+import { runCollectSorted } from "../lib/functions.ts";
+import { idAt, idSpanAt } from "../lib/marker.ts";
+import { AppService, byLocation, ConfigService, Formatter, Mint } from "../services/index.ts";
+import { EMPTY_COMPLETION, INCREMENTAL_SYNC, REFERENCE_ITEM, TASK_START } from "./constants.ts";
 import {
   CodeAction,
   CompletionItem,
@@ -27,7 +28,7 @@ import {
   Location,
   Position,
   PositionRange,
-} from "./schema.js";
+} from "./schema.ts";
 
 interface CreatedTask {
   readonly uri: URL;
@@ -273,7 +274,10 @@ export const LanguageServerRpcHandlers = LanguageServerRpcGroup.toLayer(
             codeActionProvider: true,
             completionProvider: { triggerCharacters: ["[", "("] },
           },
-          serverInfo: { name: "tatr", version: __VERSION__ },
+          serverInfo: {
+            name: "tatr",
+            version: __VERSION__,
+          },
         });
       },
       ["initialized"]: () => {

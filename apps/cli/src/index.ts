@@ -1,19 +1,24 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, pipe } from "effect";
-import { Command } from "effect/unstable/cli";
-import { closeTask } from "./commands/close-task.js";
-import { initConfig } from "./commands/init-config.js";
-import { listTasks } from "./commands/list-tasks.js";
-import { mintId } from "./commands/mint-id.js";
-import { newTask } from "./commands/new-task.js";
-import { openTask } from "./commands/open-task.js";
-import { pruneTasks } from "./commands/prune-tasks.js";
-import { removeTask } from "./commands/remove-task.js";
-import { showConfig } from "./commands/show-config.js";
-import { showTask } from "./commands/show-task.js";
-import { lspStart } from "./commands/start-lsp.js";
-import { mcpStart } from "./commands/start-mcp.js";
-import { tagTasks, untagTasks } from "./commands/tag-tasks.js";
+import { Command } from "effect/cli";
+
+import {
+  closeTask,
+  initConfig,
+  listTasks,
+  lspStart,
+  mcpStart,
+  mintId,
+  newTask,
+  openTask,
+  pruneTasks,
+  removeTask,
+  rpcStart,
+  showConfig,
+  showTask,
+  tagTasks,
+  untagTasks,
+} from "./commands/index.ts";
 
 const cli = pipe(
   Command.make("tatr"), //
@@ -28,6 +33,7 @@ const cli = pipe(
     openTask,
     pruneTasks,
     removeTask,
+    rpcStart,
     showConfig,
     showTask,
     tagTasks,

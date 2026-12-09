@@ -1,6 +1,8 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "ignorePatterns": [],
+  "sortImports": true,
+  "sortPackageJson": true,
   "overrides": [
     {
       "files": ["tasks/*.md"],

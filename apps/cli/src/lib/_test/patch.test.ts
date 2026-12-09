@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Result } from "effect";
-import { applyPatch, type PatchOp, spansOf } from "../patch";
+import { applyPatch, type PatchOp, spansOf } from "../patch.ts";
 
 const WRAPPED = [
   "The formatter reflows on every write, which is what made positions",

@@ -1,7 +1,8 @@
 import { Layer, Logger } from "effect";
-import { McpProtocol, McpServer } from "effect/unstable/ai";
-import { AppService, ConfigService, FileUtils, Formatter, Mint } from "../services/index.js";
-import { TaskHandlers, TaskToolkit } from "./tools.js";
+import { McpProtocol, McpServer } from "effect/ai";
+
+import { AppService, ConfigService, FileUtils, Formatter, Mint } from "../services/index.ts";
+import { TaskHandlers, TaskToolkit } from "./tools.ts";
 
 /**
  * The protocol owns stdout, and reading a task with bad front matter logs about

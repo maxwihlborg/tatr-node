@@ -1,0 +1,81 @@
+import { Schema } from "effect";
+import { Rpc, RpcGroup, RpcSerialization } from "effect/rpc";
+
+import { RepoConfig } from "./config.ts";
+import {
+  ConfigError,
+  InvalidQuery,
+  TaskNotFound,
+  TaskParseError,
+  TaskWriteError,
+} from "./errors.ts";
+import { SegmentDef, Segments, TaskChange, TaskDetail, TaskSummary, TaskTag } from "./task.ts";
+import { ContractVersion } from "./version.ts";
+
+/** Ids are canonical: suffix resolution belongs to the cli and mcp, and a front
+ * end only ever holds ids it was handed by `Query`. */
+const TaskId = { id: Schema.String };
+
+/** A write runs the repo's formatter, which is where a `ConfigError` comes from. */
+const WriteFailure = Schema.Union([TaskWriteError, ConfigError]);
+const RewriteFailure = Schema.Union([TaskNotFound, TaskParseError, TaskWriteError, ConfigError]);
+
+export const TatrRpcs = RpcGroup.make(
+  Rpc.make("Handshake", {
+    success: Schema.Struct({
+      contract: ContractVersion,
+      cli: Schema.String,
+    }),
+  }),
+  Rpc.make("Config", {
+    success: RepoConfig,
+  }),
+  Rpc.make("Query", {
+    payload: { query: Schema.String },
+    success: Schema.Array(TaskSummary),
+    error: InvalidQuery,
+  }),
+  Rpc.make("Segment", {
+    payload: { segments: Schema.Array(SegmentDef) },
+    success: Segments,
+    error: InvalidQuery,
+  }),
+  Rpc.make("Get", {
+    payload: TaskId,
+    success: TaskDetail,
+    error: Schema.Union([TaskNotFound, TaskParseError]),
+  }),
+  Rpc.make("Create", {
+    payload: {
+      title: Schema.String,
+      tags: Schema.optionalKey(Schema.Array(TaskTag)),
+      priority: Schema.optionalKey(Schema.Int),
+      body: Schema.optionalKey(Schema.String),
+    },
+    success: Schema.Struct(TaskId),
+    error: WriteFailure,
+  }),
+  Rpc.make("Update", {
+    payload: {
+      ...TaskId,
+      title: Schema.optionalKey(Schema.String),
+      priority: Schema.optionalKey(Schema.Int),
+      addTags: Schema.optionalKey(Schema.Array(TaskTag)),
+      removeTags: Schema.optionalKey(Schema.Array(TaskTag)),
+      body: Schema.optionalKey(Schema.String),
+    },
+    error: RewriteFailure,
+  }),
+  Rpc.make("Close", {
+    payload: TaskId,
+    error: RewriteFailure,
+  }),
+  Rpc.make("Watch", {
+    success: TaskChange,
+    stream: true,
+  }),
+);
+
+/** Both ends of `tatr rpc` have to agree on the framing, so it is part of the
+ * contract rather than a choice each side makes. */
+export const layerSerialization = RpcSerialization.layerNdjson;

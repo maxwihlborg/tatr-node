@@ -1,8 +1,10 @@
 import { Array, Effect, Option, Order, Result, Schema, Stream, Struct } from "effect";
+import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import type { NonEmptyReadonlyArray } from "effect/Array";
-import { McpSchema, McpServer, Tool, Toolkit } from "effect/unstable/ai";
-import { runCollectSorted } from "../lib/functions.js";
-import { applyPatch } from "../lib/patch.js";
+
+import { runCollectSorted } from "../lib/functions.ts";
+import { applyPatch } from "../lib/patch.ts";
+import { TaskTag } from "@tatr-node/contract";
 import {
   AppService,
   ConfigService,
@@ -10,9 +12,8 @@ import {
   Mint,
   Query,
   type TatrContext,
-} from "../services/index.js";
-import { TaskTag } from "../schema.js";
-import { TaskDetail, TaskSummary, TaskToolError } from "./schema.js";
+} from "../services/index.ts";
+import { TaskDetail, TaskSummary, TaskToolError } from "./schema.ts";
 
 /**
  * Where to look. A server is started once and asked about whatever repo the
@@ -290,7 +291,7 @@ export const UpdateTask = Tool.make("update_task", {
       }),
     ),
     patch: Schema.Array(Patch).pipe(
-      Schema.check(Schema.isLengthBetween(1, 50)),
+      Schema.check(Schema.isBetweenLength(1, 50)),
       Schema.optionalKey,
       Schema.annotate({
         description:

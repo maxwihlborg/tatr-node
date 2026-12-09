@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import { Effect, Array, DateTime, Order } from "effect";
-import { Mint } from "../mint";
+
+import { Mint } from "../mint.ts";
 
 const KNOWN_ID = "DABPE001081G8";
 const KNOWN_MILLIS = 1788307200_000;

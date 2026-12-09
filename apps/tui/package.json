@@ -1,0 +1,58 @@
+{
+  "name": "@tatr-node/tui",
+  "version": "1.7.2",
+  "description": "A terminal ui for tatr, the task tracker that reads its tasks from markdown files",
+  "keywords": [
+    "cli",
+    "effect",
+    "markdown",
+    "opentui",
+    "task",
+    "task-tracker",
+    "tasks",
+    "terminal",
+    "todo",
+    "tui"
+  ],
+  "license": "MIT",
+  "author": "Max Wihlborg",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maxwihlborg/tatr-node.git",
+    "directory": "apps/tui"
+  },
+  "bin": {
+    "tatr-tui": "bin/tatr-tui.js"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc && rolldown -c rolldown.config.ts",
+    "dev": "node --experimental-ffi --no-warnings=ExperimentalWarning --import=./dev.mjs ./src/index.ts",
+    "lint": "oxlint",
+    "format": "oxfmt **/*.{ts,json}"
+  },
+  "dependencies": {
+    "@opentui/core": "catalog:tui"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:core",
+    "@effect/ui-opentui": "catalog:tui",
+    "@tatr-node/contract": "workspace:*",
+    "@tatr-node/tsconfig": "workspace:*",
+    "@types/node": "catalog:core",
+    "effect": "catalog:core",
+    "oxlint": "catalog:core",
+    "rolldown": "catalog:core",
+    "typescript": "catalog:core"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

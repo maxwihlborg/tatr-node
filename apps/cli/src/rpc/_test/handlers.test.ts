@@ -1,0 +1,263 @@
+import { NodeServices } from "@effect/platform-node";
+import { describe, expect, it } from "@effect/vitest";
+import { contractVersion, type Segments, TatrRpcs } from "@tatr-node/contract";
+import { Effect, Fiber, FileSystem, Layer, Option, Stream } from "effect";
+import { RpcTest } from "effect/rpc";
+
+import { shortestUniqueSuffixes } from "../../lib/abbrev.ts";
+import { AppService, ConfigService, FileUtils, Formatter, Mint } from "../../services/index.ts";
+import { RpcHandlers } from "../handlers.ts";
+
+const Services = Layer.mergeAll(AppService.layer, Mint.layer).pipe(
+  Layer.provide(Formatter.layer),
+  Layer.provideMerge(ConfigService.layer),
+  Layer.provide(FileUtils.layer),
+  Layer.provideMerge(NodeServices.layer),
+);
+
+/** A client talking to a repo of its own, in a directory that goes away with the test. */
+const clientInRepo = Effect.fnUntraced(function* (config = "taskDir: tasks\n") {
+  const fs = yield* FileSystem.FileSystem;
+  const root = yield* fs.makeTempDirectoryScoped();
+  const taskDir = `${root}/tasks`;
+
+  yield* fs.writeFileString(`${root}/tatr.config.yaml`, config);
+  yield* fs.makeDirectory(taskDir);
+
+  const client = yield* RpcTest.makeClient(TatrRpcs).pipe(
+    Effect.provide(RpcHandlers(root).pipe(Layer.provide(Services))),
+  );
+
+  return { client, taskDir };
+});
+
+const run = <A, E>(
+  effect: Effect.Effect<A, E, FileSystem.FileSystem | import("effect").Scope.Scope>,
+) => effect.pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+
+const segment = (
+  name: string,
+  match?: string,
+  status: "open" | "closed" | "all" = "open",
+) => ({ name, match: Option.fromUndefinedOr(match), status });
+
+/** Names, and the titles in each, as the tui would list them. */
+const titlesOf = (result: Segments) =>
+  result.segments.map(({ name, ids }) => [name, ids.map((id) => result.tasks[id]!.title)]);
+
+describe("segments", () => {
+  it.effect("hands back the config, keys the cli does not know included", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo(
+          "taskDir: tasks\norder: [-priority]\ntui:\n  segment:\n    - name: Backlog\n",
+        );
+        const config = yield* client.Config();
+
+        expect(config.taskDir).toBe("tasks");
+        expect(config.order).toEqual(["-priority"]);
+        expect(config["tui"]).toEqual({ segment: [{ name: "Backlog" }] });
+      }),
+    ),
+  );
+
+  it.effect("puts a task in the first segment it matches, in the configured order", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo("taskDir: tasks\norder: [-priority]\n");
+        yield* client.Create({ title: "review low", priority: 10, tags: ["review", "scope"] });
+        yield* client.Create({ title: "review high", priority: 90, tags: ["review"] });
+        yield* client.Create({ title: "scoped", tags: ["scope"] });
+        yield* client.Create({ title: "loose" });
+
+        const result = yield* client.Segment({
+          segments: [segment("Review", ".review"), segment("Todo", ".scope"), segment("Backlog")],
+        });
+
+        expect(titlesOf(result)).toEqual([
+          ["Review", ["review high", "review low"]],
+          ["Todo", ["scoped"]],
+          ["Backlog", ["loose"]],
+        ]);
+      }),
+    ),
+  );
+
+  it.effect("leaves out a task no segment takes, and closed ones unless asked for", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        yield* client.Create({ title: "loose" });
+        const { id } = yield* client.Create({ title: "finished", tags: ["review"] });
+        yield* client.Close({ id });
+
+        const open = yield* client.Segment({ segments: [segment("Review", ".review")] });
+        const done = yield* client.Segment({
+          segments: [segment("Review", ".review"), segment("Done", undefined, "closed")],
+        });
+
+        expect(titlesOf(open)).toEqual([["Review", []]]);
+        expect(Object.keys(open.tasks)).toEqual([]);
+        expect(titlesOf(done)).toEqual([
+          ["Review", []],
+          ["Done", ["finished"]],
+        ]);
+      }),
+    ),
+  );
+
+  it.effect("names each id by the suffix ls would, closed tasks counted", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const a = yield* client.Create({ title: "a" });
+        const b = yield* client.Create({ title: "b" });
+        const closed = yield* client.Create({ title: "closed" });
+        yield* client.Close(closed);
+
+        const result = yield* client.Segment({ segments: [segment("All")] });
+        const expected = shortestUniqueSuffixes([a.id, b.id, closed.id]);
+
+        expect(result.unique).toEqual({ [a.id]: expected.get(a.id), [b.id]: expected.get(b.id) });
+      }),
+    ),
+  );
+
+  it.effect("names the segment whose match does not parse", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const err = yield* Effect.flip(
+          client.Segment({ segments: [segment("Fine", ".ok"), segment("Broken", "((")] }),
+        );
+
+        expect(err._tag).toBe("InvalidQuery");
+        expect(err.segment).toBe("Broken");
+      }),
+    ),
+  );
+});
+
+describe("rpc", () => {
+  it.effect("says which contract it speaks", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const handshake = yield* client.Handshake();
+
+        expect(handshake.contract).toEqual(contractVersion);
+      }),
+    ),
+  );
+
+  it.effect("reads back a created task", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const { id } = yield* client.Create({ title: "Write tests", tags: ["rpc"], body: "Body." });
+        const task = yield* client.Get({ id });
+
+        expect(task.info).toEqual({
+          title: "Write tests",
+          priority: 50,
+          tags: ["rpc"],
+          closed: false,
+        });
+        expect(task.body.trim()).toBe("Body.");
+      }),
+    ),
+  );
+
+  it.effect("queries with the dsl, in the configured order", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        yield* client.Create({ title: "low", priority: 10 });
+        yield* client.Create({ title: "high", priority: 90, tags: ["bug"] });
+
+        const all = yield* client.Query({ query: "" });
+        const bugs = yield* client.Query({ query: ".bug" });
+
+        expect(all.map((task) => task.info.title)).toEqual(["high", "low"]);
+        expect(bugs.map((task) => task.info.title)).toEqual(["high"]);
+      }),
+    ),
+  );
+
+  it.effect("fails a query that does not parse as InvalidQuery", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const err = yield* Effect.flip(client.Query({ query: "((" }));
+
+        expect(err._tag).toBe("InvalidQuery");
+      }),
+    ),
+  );
+
+  it.effect("adds and removes tags, and closes", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const { id } = yield* client.Create({ title: "a task", tags: ["one", "two"] });
+
+        yield* client.Update({ id, title: "renamed", addTags: ["three"], removeTags: ["one"] });
+        yield* client.Close({ id });
+
+        expect((yield* client.Get({ id })).info).toEqual({
+          title: "renamed",
+          priority: 50,
+          tags: ["two", "three"],
+          closed: true,
+        });
+      }),
+    ),
+  );
+
+  it.effect("names an id with no file as TaskNotFound", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const get = yield* Effect.flip(client.Get({ id: "DABPE001081G8" }));
+        const close = yield* Effect.flip(client.Close({ id: "DABPE001081G8" }));
+
+        expect(get._tag).toBe("TaskNotFound");
+        expect(close._tag).toBe("TaskNotFound");
+      }),
+    ),
+  );
+
+  it.effect("fails a file it cannot parse, but still lists it", () =>
+    run(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { client, taskDir } = yield* clientInRepo();
+        yield* fs.writeFileString(`${taskDir}/DABPE001081G8.md`, "no front matter\n");
+
+        const err = yield* Effect.flip(client.Get({ id: "DABPE001081G8" }));
+        const listed = yield* client.Query({ query: "" });
+
+        expect(err._tag).toBe("TaskParseError");
+        expect(listed.map((task) => task.id)).toEqual(["DABPE001081G8"]);
+      }),
+    ),
+  );
+
+  it.live("streams a change to the task dir", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const first = yield* client
+          .Watch()
+          .pipe(Stream.take(1), Stream.runCollect, Effect.forkScoped);
+
+        // Give the watcher a moment to be installed before writing.
+        yield* Effect.sleep("100 millis");
+        const { id } = yield* client.Create({ title: "watched" });
+        const [change] = yield* Fiber.join(first).pipe(Effect.timeout("5 seconds"));
+
+        expect(change).toEqual({ id, kind: "changed" });
+      }),
+    ),
+  );
+});

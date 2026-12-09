@@ -1,6 +1,7 @@
 import * as clr from "colorette";
 import { Context, Effect, Layer, Path } from "effect";
-import type { Task, TaskWithBody } from "../schema.js";
+
+import type { Task, TaskWithBody } from "../schema.ts";
 
 const escapeXml = (value: string) =>
   value
