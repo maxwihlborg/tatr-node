@@ -15,6 +15,8 @@ export const Footer = OpenTui.component({
     chosen: Schema.Number,
     // More than one view adds the hint for switching between them.
     views: Schema.Number,
+    // What `d` does in the current view.
+    drop: Schema.Literals(["close", "reopen", "delete"]),
     // Only the narrow layout switches screens, so only it hints at `enter`.
     screen: Schema.NullOr(Schema.Literals(["list", "preview"])),
   }),
@@ -24,7 +26,7 @@ export const Footer = OpenTui.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const { notice, mode, chosen, views, screen } = h.props;
+    const { notice, mode, chosen, views, drop, screen } = h.props;
 
     const hint = (key: string, label: string) => [
       h.span.style({ fg: theme.text }).children(key),
@@ -45,12 +47,13 @@ export const Footer = OpenTui.component({
           ? [
               h.b.style({ fg: theme.picked }).children(mode === "visual" ? "VISUAL" : "SELECT"),
               h.span.style({ fg: theme.muted }).children(` ${chosen}  `),
-              ...hint("d", "delete"),
+              ...hint("d", drop),
               ...hint(":", "command"),
               ...hint("esc", "clear"),
             ]
           : [
               ...hint("j/k", "move"),
+              ...hint("d", drop),
               ...(views > 1 ? hint("tab", "view") : []),
               ...hint("[/]", "segment"),
               ...hint("J/K", "scroll preview"),

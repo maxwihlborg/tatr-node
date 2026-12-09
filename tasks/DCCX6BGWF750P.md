@@ -2,6 +2,7 @@
 title: "d follows the view's status: close, reopen or delete"
 priority: 50
 tags: tui, scope
+closed: true
 ---
 
 `d` stops always deleting and moves its targets out of the view instead, by the

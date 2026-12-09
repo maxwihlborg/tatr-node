@@ -1,4 +1,4 @@
-import type { Segments } from "@tatr-node/contract";
+import type { Segments, TaskStatus } from "@tatr-node/contract";
 
 /** Every id in display order: segment by segment, each in the repo's order. */
 export const ordered = (segments: Segments) => segments.segments.flatMap((segment) => segment.ids);
@@ -7,6 +7,13 @@ export const ordered = (segments: Segments) => segments.segments.flatMap((segmen
 export const tagsOf = (segments: Segments) => [
   ...new Set(Object.values(segments.tasks).flatMap((task) => task.tags)),
 ];
+
+/** What `d` does in a view. It takes its targets out of the view: closing them
+ * where only open tasks show, reopening them where only closed ones do, and
+ * deleting them where both do. */
+export const dropOf = (status: TaskStatus) =>
+  status === "open" ? "close" : status === "closed" ? "reopen" : "delete";
+export type Drop = ReturnType<typeof dropOf>;
 
 export const count = (n: number) => (n === 1 ? "1 task" : `${n} tasks`);
 

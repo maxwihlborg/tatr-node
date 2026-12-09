@@ -6,6 +6,7 @@ import { UiSchema } from "effect/ui";
 import {
   afterRemoving,
   count,
+  dropOf,
   ordered,
   selection,
   tagsOf,
@@ -155,9 +156,23 @@ export const TaskView = OpenTui.component({
         : [...$.model.marked, id];
       return $.evolve({ marked }).emit(selectionOf({ ...$.model, marked }));
     },
-    RequestedDelete: ($) => {
+    RequestedDrop: ($) => {
       const ids = targets(loaded($.model));
-      return ids.length === 0 ? $.model : $.run(RemoveTasks.make({ view: $.props.view, ids }));
+      const view = $.props.view;
+      if (ids.length === 0) return $.model;
+
+      switch (dropOf(view.status)) {
+        case "delete":
+          return $.run(RemoveTasks.make({ view, ids }));
+        case "close":
+          return $.run(
+            ApplyChange.make({ view, ids, closed: true, done: `Closed ${count(ids.length)}` }),
+          );
+        case "reopen":
+          return $.run(
+            ApplyChange.make({ view, ids, closed: false, done: `Reopened ${count(ids.length)}` }),
+          );
+      }
     },
     Requested: ($, { request }) => {
       const { action } = request;
@@ -232,7 +247,7 @@ export const TaskView = OpenTui.component({
       { key: "v", shift: false, message: TaskViewMessage.ToggledVisual() },
       { key: "v", shift: true, message: TaskViewMessage.SelectedSegment() },
       { key: "space", message: TaskViewMessage.ToggledMark() },
-      { key: "d", message: TaskViewMessage.RequestedDelete() },
+      { key: "d", message: TaskViewMessage.RequestedDrop() },
     ]),
   ],
   view: (h, model) =>

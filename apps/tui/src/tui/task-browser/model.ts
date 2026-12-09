@@ -66,7 +66,7 @@ export const TaskViewMessage = UiSchema.TaggedEnum({
   ToggledVisual: {},
   SelectedSegment: {},
   ToggledMark: {},
-  RequestedDelete: {},
+  RequestedDrop: {},
   Requested: { request: ViewRequest },
   Loaded: { segments: Segments, select: Schema.NullOr(Schema.String) },
   Removed: { removed: Schema.Array(Schema.String), segments: Segments },

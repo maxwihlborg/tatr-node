@@ -3,6 +3,7 @@ import { TaskDetail, ViewQuery } from "@tatr-node/contract";
 import { Schema } from "effect";
 import { Component } from "effect/ui";
 
+import { dropOf } from "../../lib/browse.ts";
 import { parseCommand } from "../../lib/command-line.ts";
 import { PreviewPlacement } from "../../schema.ts";
 import { theme } from "../theme.ts";
@@ -248,6 +249,7 @@ export const TaskBrowser = OpenTui.component({
               mode: model.mode,
               chosen: model.count,
               views: views.length,
+              drop: dropOf(view.status),
               screen: split ? null : model.screen,
             },
           })

@@ -1,7 +1,7 @@
 import { Segments, TaskInfo } from "@tatr-node/contract";
 import { describe, expect, it } from "vitest";
 
-import { afterRemoving, selection, tagsOf, target, targets } from "../browse.ts";
+import { afterRemoving, dropOf, selection, tagsOf, target, targets } from "../browse.ts";
 
 /** Segments by name, each task titled after its id. */
 const segmentsOf = (groups: Record<string, string[]>, tags: Record<string, string[]> = {}) =>
@@ -82,5 +82,13 @@ describe("tagsOf", () => {
   it("lists every tag once", () => {
     const tagged = segmentsOf({ All: ["a", "b"] }, { a: ["bug", "tui"], b: ["tui"] });
     expect(tagsOf(tagged).sort()).toEqual(["bug", "tui"]);
+  });
+});
+
+describe("dropOf", () => {
+  it("takes tasks out of the view by its status", () => {
+    expect(dropOf("open")).toBe("close");
+    expect(dropOf("closed")).toBe("reopen");
+    expect(dropOf("all")).toBe("delete");
   });
 });

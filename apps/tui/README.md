@@ -98,7 +98,7 @@ part that names the task highlighted.
 | `v`             | Select a range; `v` again keeps it         |
 | `V`             | Select the whole segment, again to let go  |
 | `space`         | Select or unselect one task                |
-| `d`             | Delete the selection                       |
+| `d`             | Close, reopen or delete, by the view       |
 | `:` / `s`       | Command line                               |
 | `t` / `u`       | Command line with `tag` / `untag` typed    |
 | `enter` / `l`   | Open the preview, below 100 columns        |
@@ -110,9 +110,12 @@ The mouse works too: clicking a task moves the cursor to it, and the wheel
 scrolls the list and the preview.
 
 `d` and the command line act on the selection, shown in magenta, or on the task
-under the cursor when nothing is selected. Deleting does not ask: the task files
-are in your repo, so version control can bring them back. The command line takes
-`:tag <tags>`, `:untag <tags>`, `:priority <n>`, `:close`, `:open`, `:delete` (as `d`) and `:quit`. As in vim, any
+under the cursor when nothing is selected. `d` takes them out of the view: it
+closes them in a view of open tasks, reopens them in one of closed tasks, and
+deletes them in a view showing both, which is what a view without a `status`
+shows. Deleting does not ask: the task files are in your repo, so version
+control can bring them back. The command line takes
+`:tag <tags>`, `:untag <tags>`, `:priority <n>`, `:close`, `:open`, `:delete` and `:quit`. As in vim, any
 prefix only one command starts with will do, so `:t bug` tags and `:q` quits.
 `tab` completes the command and, after `:tag` or `:untag`, the tag: one match is
 filled in whole, several as far as they agree, and `tab` again steps through
