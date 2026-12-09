@@ -12,7 +12,7 @@ import {
   LoadPreview,
   RemoveTasks,
   TaskBrowser,
-} from "./TaskBrowser.ts";
+} from "./task-browser/index.ts";
 
 const TuiLayer = Layer.mergeAll(
   LoadPreview.layer,

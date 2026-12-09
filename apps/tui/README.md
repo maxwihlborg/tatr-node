@@ -74,6 +74,9 @@ part that names the task highlighted.
 | `h`           | Back to the list                           |
 | `q`           | Quit                                       |
 
+The mouse works too: clicking a task moves the cursor to it, and the wheel
+scrolls the list and the preview.
+
 `d` and the command line act on the selection, shown in magenta, or on the task
 under the cursor when nothing is selected. Deleting does not ask: the task files
 are in your repo, so version control can bring them back. The command line takes

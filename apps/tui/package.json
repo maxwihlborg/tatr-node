@@ -51,7 +51,8 @@
     "effect": "catalog:core",
     "oxlint": "catalog:core",
     "rolldown": "catalog:core",
-    "typescript": "catalog:core"
+    "typescript": "catalog:core",
+    "vitest": "catalog:core"
   },
   "engines": {
     "node": ">=26"
