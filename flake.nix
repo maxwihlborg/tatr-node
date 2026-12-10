@@ -68,11 +68,11 @@
             --add-flags ${workspace}/cli/index.js
         '';
 
-        # The tui runs `tatr rpc`, so the cli comes with it.
+        # The tui runs `tatr rpc`, so it is pinned to the cli built with it.
         tatr-tui = pkgs.runCommand "tatr-tui-${version}" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
           makeWrapper ${node}/bin/node $out/bin/tatr-tui \
             --add-flags "--experimental-ffi --no-warnings=ExperimentalWarning ${workspace}/tui/dist/index.js" \
-            --prefix PATH : ${tatr}/bin
+            --set TATR_BIN ${tatr}/bin/tatr
         '';
       };
 
@@ -82,7 +82,19 @@
             nodejs_26
             just
             pnpm
+            # The cli from source. Absolute paths, since `tatr rpc` starts in
+            # whichever repo the tui is pointed at.
+            (writeShellScriptBin "tatr-dev" ''
+              exec node --import="$TATR_ROOT/apps/cli/dev.mjs" "$TATR_ROOT/apps/cli/src/index.ts" "$@"
+            '')
+            # The tui from source, talking to the cli from source.
+            (writeShellScriptBin "tt" ''
+              TATR_BIN=tatr-dev exec pnpm --dir "$TATR_ROOT" --filter @tatr-node/tui dev "$@"
+            '')
           ];
+          shellHook = ''
+            export TATR_ROOT="$PWD"
+          '';
         };
       };
     });

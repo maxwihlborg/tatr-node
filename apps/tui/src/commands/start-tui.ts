@@ -1,16 +1,19 @@
-import { Effect, pipe } from "effect";
+import { Effect, Layer, pipe } from "effect";
 import { Command } from "effect/cli";
 
-import { dirFlag } from "../common/flags.ts";
-import { TatrDir } from "../services/index.ts";
+import { dirFlag, tatrBinFlag } from "../common/flags.ts";
+import { TatrBin, TatrDir } from "../services/index.ts";
 
 export const tuiStart = pipe(
-  Command.make("tatr-tui", { dir: dirFlag }),
+  Command.make("tatr-tui", { dir: dirFlag, tatrBin: tatrBinFlag }),
   Command.withDescription("Browse the repo's tasks"),
-  Command.withHandler(({ dir }) =>
+  Command.withHandler(() =>
     Effect.flatMap(
       Effect.promise(() => import("../tui/index.ts")),
-      (tui) => Effect.provideService(tui.run, TatrDir, dir),
+      (tui) => tui.run,
     ),
+  ),
+  Command.provide(({ dir, tatrBin }) =>
+    Layer.mergeAll(Layer.succeed(TatrDir, dir), Layer.succeed(TatrBin, tatrBin)),
   ),
 );

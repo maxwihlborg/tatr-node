@@ -7,10 +7,11 @@ import { Socket } from "effect/socket";
 import { fromChildProcess } from "../lib/child-process-socket.ts";
 
 export class TatrUnavailable extends Data.TaggedError("TatrUnavailable")<{
+  readonly bin: string;
   readonly cause: PlatformError.PlatformError;
 }> {
   override get message() {
-    return `Could not start 'tatr rpc', is tatr on $PATH?\n\n${this.cause.message}`;
+    return `Could not start '${this.bin} rpc', is it installed?\n\n${this.cause.message}`;
   }
 }
 
@@ -43,23 +44,24 @@ export class TatrClient extends Context.Service<TatrClient>()("@tatr/tui/TatrCli
 }) {
   static layer = Layer.effect(this, this.make);
 
-  /** `tatr` from `$PATH`, started where the tui was so it answers for the same
-   * repo. The process goes when the layer's scope does. */
+  /** The cli, started where the tui was so it answers for the same repo. The
+   * process goes when the layer's scope does. */
   static layerSocket = Layer.effect(
     Socket.Socket,
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const cwd = yield* TatrDir;
+      const bin = yield* TatrBin;
       const handle = yield* spawner
         .spawn(
-          ChildProcess.make("tatr", ["rpc"], {
+          ChildProcess.make(bin, ["rpc"], {
             cwd: Option.getOrUndefined(cwd),
             stdin: "pipe",
             stdout: "pipe",
             stderr: "inherit",
           }),
         )
-        .pipe(Effect.mapError((cause) => new TatrUnavailable({ cause })));
+        .pipe(Effect.mapError((cause) => new TatrUnavailable({ bin, cause })));
 
       return fromChildProcess(handle);
     }),
@@ -70,4 +72,10 @@ export class TatrClient extends Context.Service<TatrClient>()("@tatr/tui/TatrCli
  * directory unless a command says otherwise. */
 export const TatrDir = Context.Reference<Option.Option<string>>("@tatr/tui/TatrDir", {
   defaultValue: () => Option.none(),
+});
+
+/** The cli to start `rpc` from: `tatr` from `$PATH` unless a command says
+ * otherwise. */
+export const TatrBin = Context.Reference<string>("@tatr/tui/TatrBin", {
+  defaultValue: () => "tatr",
 });

@@ -19,11 +19,13 @@ It needs node 26 or newer, for the FFI that OpenTUI's renderer loads, and the
 cli stays the only thing that reads task files or knows the query language. The
 first call is a handshake, and a cli speaking a contract the tui does not
 understand is refused with both versions named rather than failing halfway
-through. `--dir` (or `-C`) starts it somewhere else:
+through. `--dir` (or `-C`) starts it somewhere else, and `--tatr-bin` (or
+`TATR_BIN`) runs a cli other than the `tatr` on `$PATH`:
 
 ```
 tatr-tui -C ~/code/other-repo
 tatr-tui handshake            # what the cli on $PATH answers with
+TATR_BIN=~/bin/tatr-next tatr-tui
 ```
 
 ## Views
