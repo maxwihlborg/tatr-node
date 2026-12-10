@@ -180,6 +180,7 @@ lockfileVersion: '9.0'
 settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
+  injectWorkspacePackages: true
 
 catalogs:
   cli:
@@ -234,6 +235,7 @@ catalogs:
 
 overrides:
   '@types/node': ^26.6.11
+  bun-ffi-structs>typescript: '-'
 
 importers:
 
@@ -313,14 +315,14 @@ importers:
     dependencies:
       '@opentui/core':
         specifier: catalog:tui
-        version: 0.9.17(typescript@7.0.2)(web-tree-sitter@0.25.10)
+        version: 0.9.17(web-tree-sitter@0.25.10)
     devDependencies:
       '@effect/platform-node':
         specifier: catalog:core
         version: 4.2.1(effect@4.2.1)(redis@6.2.1)
       '@effect/ui-opentui':
         specifier: catalog:tui
-        version: 4.2.1(@opentui/core@0.9.17(typescript@7.0.2)(web-tree-sitter@0.25.10))(effect@4.2.1)
+        version: 4.2.1(@opentui/core@0.9.17(web-tree-sitter@0.25.10))(effect@4.2.1)
       '@tatr-node/contract':
         specifier: workspace:*
         version: link:../../packages/contract
@@ -1260,8 +1262,6 @@ packages:
 
   bun-ffi-structs@0.3.1:
     resolution: {integrity: sha512-3gM7PpVWLyrwxWjcilSiGuhWanhZivvo6l0u573NziPH6f/gwk6McbaYgn7oJWov6pKGRTDbrg94W5DcJsKTtQ==}
-    peerDependencies:
-      typescript: ^5
 
   cac@7.1.1:
     resolution: {integrity: sha512-8zc+h51HxpodKsA7L4PpBNd+9qlrfuUcyUDE5a793BJfN4NZgwk7v9NmrY3ptZ+Sk0+ToigxSzkb47AsEgyizw==}
@@ -1899,9 +1899,9 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@effect/ui-opentui@4.2.1(@opentui/core@0.9.17(typescript@7.0.2)(web-tree-sitter@0.25.10))(effect@4.2.1)':
+  '@effect/ui-opentui@4.2.1(@opentui/core@0.9.17(web-tree-sitter@0.25.10))(effect@4.2.1)':
     dependencies:
-      '@opentui/core': 0.9.17(typescript@7.0.2)(web-tree-sitter@0.25.10)
+      '@opentui/core': 0.9.17(web-tree-sitter@0.25.10)
       effect: 4.2.1
 
   '@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.11)(vite@8.2.2(@types/node@26.6.11)(yaml@2.9.1)))':
@@ -1971,9 +1971,9 @@ snapshots:
   '@opentui/core-win32-x64@0.9.17':
     optional: true
 
-  '@opentui/core@0.9.17(typescript@7.0.2)(web-tree-sitter@0.25.10)':
+  '@opentui/core@0.9.17(web-tree-sitter@0.25.10)':
     dependencies:
-      bun-ffi-structs: 0.3.1(typescript@7.0.2)
+      bun-ffi-structs: 0.3.1
       diff: 9.0.0
       string-width: 7.2.0
       web-tree-sitter: 0.25.10
@@ -1986,8 +1986,6 @@ snapshots:
       '@opentui/core-linux-x64-musl': 0.9.17
       '@opentui/core-win32-arm64': 0.9.17
       '@opentui/core-win32-x64': 0.9.17
-    transitivePeerDependencies:
-      - typescript
 
   '@oxc-project/types@0.151.0': {}
 
@@ -2346,9 +2344,7 @@ snapshots:
     dependencies:
       fill-range: 7.1.1
 
-  bun-ffi-structs@0.3.1(typescript@7.0.2):
-    dependencies:
-      typescript: 7.0.2
+  bun-ffi-structs@0.3.1: {}
 
   cac@7.1.1: {}
 
