@@ -1,5 +1,11 @@
 # @tatr-node/tui
 
+## 2.0.1
+
+### Patch Changes
+
+- cc20378: Shift+J and shift+K scroll the preview again, and code in it is coloured again.
+
 ## 2.0.0
 
 ### Major Changes
