@@ -1,5 +1,27 @@
 # tatr-node
 
+## 2.0.0
+
+### Major Changes
+
+- 44b7a99: Views in the tui: each one picks its tasks by `filter` and `status` and groups
+  them into `sections`, switched with `tab`, `shift+tab` and `1`–`9`. `tui.views`
+  replaces `tui.segments`, which is no longer read. The rpc `Segment` is now
+  `View` and takes the view's filter and status, so the contract is 2.0 and an
+  older cli or tui is refused at the handshake. A view's `except` leaves out
+  the tasks the views it names show.
+
+### Patch Changes
+
+- e747b7a: The MCP server tells agents to refer to another task as `[[<id>]]` with its full
+  id, the form the language server follows to it: in its instructions, and on the
+  `body` of `create_task` and `update_task`.
+- e091e87: Internal: tasks are read and written through a `Repo` keyed by id, with the
+  front matter codec and the source search split out, so no front end touches the
+  file system directly. Output is unchanged; the mcp tools' `file` may now be
+  null in their schema, for a repo that keeps tasks in no file, and is always a
+  path for one on disk.
+
 ## 1.9.0
 
 ### Minor Changes
