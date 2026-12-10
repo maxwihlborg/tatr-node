@@ -1,12 +1,12 @@
-import { OpenTui } from "@effect/ui-opentui";
+import { OpenTui, OpenTuiCommand, OpenTuiSubscription } from "@effect/ui-opentui";
 import { getTreeSitterClient } from "@opentui/core";
 import { TaskDetail, type TaskInfo } from "@tatr-node/contract";
 import { Schema } from "effect";
-import { UiSchema } from "effect/ui";
+import { Component, UiSchema } from "effect/ui";
 
 import { theme } from "../theme.ts";
-import { fill } from "./layout.ts";
-import { Preview, PreviewMarkdown } from "./model.ts";
+import { fill, previewStep } from "./layout.ts";
+import { Preview, PreviewMarkdown, StyleCode } from "./model.ts";
 
 const metaLine = (info: TaskInfo) =>
   [
@@ -15,7 +15,16 @@ const metaLine = (info: TaskInfo) =>
     ...(info.closed ? ["closed"] : []),
   ].join("  ·  ");
 
-/** The task under the cursor: title, a line of its front matter, its body. */
+const PreviewPaneMessage = UiSchema.TaggedEnum({
+  Scrolled: { by: Schema.Number },
+  Loaded: {},
+});
+
+/**
+ * The task under the cursor: title, a line of its front matter, its body. It
+ * scrolls and styles itself, since a ref only resolves in the component that
+ * renders it.
+ */
 export const PreviewPane = OpenTui.component({
   name: "PreviewPane",
   props: Schema.Struct({
@@ -25,10 +34,26 @@ export const PreviewPane = OpenTui.component({
     focused: Schema.Boolean,
   }),
   model: Schema.Struct({}),
-  message: UiSchema.TaggedEnum({}),
+  message: PreviewPaneMessage,
 }).make({
-  init: () => ({}),
-  update: {},
+  // Shown again with a task already loaded, as the narrow layout does.
+  init: ($) => ($.props.detail === null ? {} : $.set({}).run(StyleCode.make())),
+  // Code is coloured once the markdown holding it has rendered.
+  onPropsChange: (props, previous) =>
+    props.detail !== null && props.detail !== previous.detail
+      ? PreviewPaneMessage.Loaded()
+      : undefined,
+  update: {
+    Scrolled: ($, { by }) =>
+      $.run(OpenTuiCommand.scrollBy(Preview, { x: 0, y: by }, () => Component.noop)),
+    Loaded: ($) => $.run(StyleCode.make()),
+  },
+  subscriptions: () => [
+    OpenTuiSubscription.shortcuts([
+      { key: "j", shift: true, message: PreviewPaneMessage.Scrolled({ by: previewStep }) },
+      { key: "k", shift: true, message: PreviewPaneMessage.Scrolled({ by: -previewStep }) },
+    ]),
+  ],
   view: (h) => {
     const { id, detail, error, focused } = h.props;
 

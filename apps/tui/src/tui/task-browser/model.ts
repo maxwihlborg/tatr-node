@@ -45,7 +45,6 @@ export const TaskBrowserMessage = UiSchema.TaggedEnum({
   Escaped: {},
   Resized: { width: Schema.Number },
   Placed: { at: PreviewPlacement },
-  ScrolledPreview: { by: Schema.Number },
   RequestedQuit: {},
   LoadedPreview: { detail: TaskDetail },
   PreviewFailed: { id: Schema.String, message: Schema.String },

@@ -1,7 +1,6 @@
 import { OpenTui, OpenTuiCommand, OpenTuiSubscription } from "@effect/ui-opentui";
 import { TaskDetail, ViewQuery } from "@tatr-node/contract";
 import { Schema } from "effect";
-import { Component } from "effect/ui";
 
 import { dropOf } from "../../lib/browse.ts";
 import { parseCommand } from "../../lib/command-line.ts";
@@ -9,15 +8,13 @@ import { PreviewPlacement } from "../../schema.ts";
 import { theme } from "../theme.ts";
 import { CommandLine } from "./command-line.ts";
 import { Footer } from "./footer.ts";
-import { fill, isSplit, listShare, previewStep } from "./layout.ts";
+import { fill, isSplit, listShare } from "./layout.ts";
 import {
   CreateTask,
   EditTask,
   LoadPreview,
   Notice,
-  Preview,
   SelectionMode,
-  StyleCode,
   TaskBrowserMessage,
   ViewRequest,
 } from "./model.ts";
@@ -119,14 +116,9 @@ export const TaskBrowser = OpenTui.component({
     // Asking for the placement it already has hides the preview.
     Placed: ($, { at }) =>
       $.evolve({ placement: $.model.placement === at ? ("hidden" as const) : at }),
-    // A no-op while the preview is not on screen, as the ref then names nothing.
-    ScrolledPreview: ($, { by }) =>
-      $.run(OpenTuiCommand.scrollBy(Preview, { x: 0, y: by }, () => Component.noop)),
     RequestedQuit: ($) => $.run(OpenTuiCommand.quit()),
     LoadedPreview: ($, { detail }) =>
-      detail.id === $.model.cursor
-        ? $.evolve({ preview: detail, previewError: null }).run(StyleCode.make())
-        : $.model,
+      detail.id === $.model.cursor ? $.evolve({ preview: detail, previewError: null }) : $.model,
     PreviewFailed: ($, { id, message }) =>
       id === $.model.cursor ? $.evolve({ preview: null, previewError: message }) : $.model,
     RequestedCreate: ($) => $.run(CreateTask.make()),
@@ -178,8 +170,6 @@ export const TaskBrowser = OpenTui.component({
         key: String(index + 1),
         message: TaskBrowserMessage.ChoseView({ index }),
       })),
-      { key: "j", shift: true, message: TaskBrowserMessage.ScrolledPreview({ by: previewStep }) },
-      { key: "k", shift: true, message: TaskBrowserMessage.ScrolledPreview({ by: -previewStep }) },
       { key: "return", message: TaskBrowserMessage.PressedOpen() },
       { key: "l", message: TaskBrowserMessage.PressedOpen() },
       // Also from inside the command line, which is otherwise left to type in.
