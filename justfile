@@ -11,8 +11,8 @@ alias c := changeset
 install:
     pnpm install
 
-changeset:
-    pnpm exec changeset
+changeset *args:
+    pnpm exec changeset {{ args }}
 
 # bump versions and changelogs; publishing stays with the tag workflow
 version:

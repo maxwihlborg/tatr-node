@@ -166,6 +166,8 @@ export const TaskBrowser = OpenTui.component({
     OpenTuiSubscription.shortcuts([
       { key: "tab", shift: false, message: TaskBrowserMessage.SwitchedView({ by: 1 }) },
       { key: "tab", shift: true, message: TaskBrowserMessage.SwitchedView({ by: -1 }) },
+      { key: "l", shift: true, message: TaskBrowserMessage.SwitchedView({ by: 1 }) },
+      { key: "h", shift: true, message: TaskBrowserMessage.SwitchedView({ by: -1 }) },
       ...Array.from({ length: 9 }, (_, index) => ({
         key: String(index + 1),
         message: TaskBrowserMessage.ChoseView({ index }),
