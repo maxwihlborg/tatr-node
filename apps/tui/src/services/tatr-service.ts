@@ -63,11 +63,12 @@ export class TatrService extends Context.Service<TatrService>()("@tatr/tui/TatrS
       return client.Remove({ ids });
     }
 
-    function change(id: string, patch: TaskChangePatch) {
-      return client.Update({ id, ...patch });
+    /** One change to many tasks in a single call, all or none. */
+    function changeMany(ids: ReadonlyArray<string>, patch: TaskChangePatch) {
+      return client.UpdateMany({ ids, ...patch });
     }
 
-    return { config, view, get, createFromText, locate, remove, change };
+    return { config, view, get, createFromText, locate, remove, changeMany };
   }),
 }) {
   static layer = Layer.effect(this, this.make);

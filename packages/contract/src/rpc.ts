@@ -84,6 +84,19 @@ export const TatrRpcs = RpcGroup.make(
     },
     error: RewriteFailure,
   }),
+  /** One change to many tasks, all or none: every id is found and read before
+   * any file is written, so one that is missing or broken changes nothing. */
+  Rpc.make("UpdateMany", {
+    payload: {
+      ids: Schema.Array(Schema.String),
+      priority: Schema.optionalKey(Schema.Int),
+      addTags: Schema.optionalKey(Schema.Array(TaskTag)),
+      removeTags: Schema.optionalKey(Schema.Array(TaskTag)),
+      closed: Schema.optionalKey(Schema.Boolean),
+    },
+    success: Schema.Struct({ updated: Schema.Array(Schema.String) }),
+    error: RewriteFailure,
+  }),
   /** Deletes the task files, all or none: every id is found before any file
    * goes, so one that is not there removes nothing. */
   Rpc.make("Remove", {

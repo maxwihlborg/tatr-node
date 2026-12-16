@@ -127,6 +127,7 @@ export class Repos extends Context.Service<
             ),
           ),
           format: (id, text) => formatter.format(context, fileOf(id), text),
+          formatStored: (ids) => formatter.formatFiles(context, ids.map(fileOf)),
           locate: (id) => Option.some(fileOf(id)),
           idOf,
           describe: fileOf,

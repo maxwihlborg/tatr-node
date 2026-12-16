@@ -21,6 +21,9 @@ export interface Primitives {
   stat(id: string): Effect.Effect<TaskStat, PlatformError.PlatformError>;
   /** The repo's formatter, run on the text a write is about to store. */
   format(id: string, text: string): Effect.Effect<string, ConfigError>;
+  /** The repo's formatter over tasks already written, in one go rather than a
+   * run per task. */
+  formatStored(ids: ReadonlyArray<string>): Effect.Effect<void, ConfigError>;
   /** Where a task lives, or would: a path for an editor, the lsp or a watcher.
    * None for a store without files, and whatever needs one says so. */
   locate(id: string): Option.Option<string>;

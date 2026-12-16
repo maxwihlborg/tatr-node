@@ -98,6 +98,26 @@ function bodyOf(text: string) {
   return `\n${text.trim()}\n`;
 }
 
+/** What `Update` and `UpdateMany` both change; left out is left alone. */
+interface InfoPatch {
+  readonly priority?: number;
+  readonly addTags?: ReadonlyArray<string>;
+  readonly removeTags?: ReadonlyArray<string>;
+  readonly closed?: boolean;
+}
+
+function patchInfo(info: TaskInfo, { priority, addTags, removeTags, closed }: InfoPatch): TaskInfo {
+  return {
+    ...info,
+    priority: priority ?? info.priority,
+    closed: closed ?? info.closed,
+    tags: Array.dedupe([
+      ...info.tags.filter((tag) => !removeTags?.includes(tag)),
+      ...(addTags ?? []),
+    ]),
+  };
+}
+
 /**
  * Handlers answering for the repo whose config is found from `root`, resolved
  * once: a front end talks to one repo for as long as it runs.
@@ -259,21 +279,22 @@ export function RpcHandlers(root: string) {
           return { id };
         }),
 
-        Update: ({ id, title, priority, addTags, removeTags, body, closed }) => {
+        Update: ({ id, title, body, ...patch }) => {
           return rewrite(id, (task) => ({
-            info: {
-              ...task.info,
-              title: title ?? task.info.title,
-              priority: priority ?? task.info.priority,
-              closed: closed ?? task.info.closed,
-              tags: Array.dedupe([
-                ...task.info.tags.filter((tag) => !removeTags?.includes(tag)),
-                ...(addTags ?? []),
-              ]),
-            },
+            info: { ...patchInfo(task.info, patch), title: title ?? task.info.title },
             body: body === undefined ? task.body : bodyOf(body),
           }));
         },
+
+        UpdateMany: Effect.fnUntraced(function* ({ ids, ...patch }) {
+          yield* Effect.forEach(ids, known);
+          yield* Repo.updateMany(repo, ids, (task) => ({
+            info: patchInfo(task.info, patch),
+            body: task.body,
+          }));
+
+          return { updated: ids };
+        }),
 
         Remove: Effect.fnUntraced(function* ({ ids }) {
           yield* Effect.forEach(ids, known);

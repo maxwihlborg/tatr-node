@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 
 import { ConfigError, ConfigErrorReason } from "@tatr-node/contract";
-import { Context, Effect, Layer, Option, Path, Stream } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { unreachable } from "../lib/functions.ts";
@@ -18,6 +18,7 @@ export class Formatter extends Context.Service<Formatter>()("@tatr/cli/Formatter
   make: Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const path = yield* Path.Path;
+    const fs = yield* FileSystem.FileSystem;
 
     /** From the repo rather than from this bundle, which is what
      * `import.meta.resolve` would do — it takes no parent to resolve against. */
@@ -53,7 +54,8 @@ export class Formatter extends Context.Service<Formatter>()("@tatr/cli/Formatter
     /**
      * Through the cli rather than the js api: only the cli resolves the repo's
      * own config, and it resolves it by walking up from the file it is told
-     * about, so a task is formatted the way its own repo formats tasks.
+     * about, so a task is formatted the way its own repo formats tasks. Given
+     * no text it is run over files named in `args`, which it rewrites.
      */
     const runCli = Effect.fnUntraced(function* (
       context: TatrContext,
@@ -61,11 +63,14 @@ export class Formatter extends Context.Service<Formatter>()("@tatr/cli/Formatter
       script: string,
       args: ReadonlyArray<string>,
       cwd: string,
-      text: string,
+      text: Option.Option<string>,
     ) {
       const handle = yield* spawner.spawn(
         ChildProcess.make(process.execPath, [script, ...args], {
-          stdin: Stream.make(new TextEncoder().encode(text)),
+          stdin: Option.match(text, {
+            onNone: () => Stream.empty,
+            onSome: (text) => Stream.make(new TextEncoder().encode(text)),
+          }),
           stdout: "pipe",
           stderr: "pipe",
           cwd,
@@ -115,7 +120,14 @@ export class Formatter extends Context.Service<Formatter>()("@tatr/cli/Formatter
         case "oxfmt": {
           return Effect.scoped(
             Effect.flatMap(oxfmtCli(context), (cli) =>
-              runCli(context, formatter, cli, ["--stdin-filepath", file], path.dirname(file), text),
+              runCli(
+                context,
+                formatter,
+                cli,
+                ["--stdin-filepath", file],
+                path.dirname(file),
+                Option.some(text),
+              ),
             ),
           );
         }
@@ -130,13 +142,56 @@ export class Formatter extends Context.Service<Formatter>()("@tatr/cli/Formatter
                 cli,
                 ["fmt", "--stdin", path.basename(file)],
                 path.dirname(file),
-                text,
+                Option.some(text),
               ),
             ),
           );
         }
         case "prettier": {
           return runPrettier(context, file, text);
+        }
+        default: {
+          return unreachable(formatter);
+        }
+      }
+    }
+
+    /** Files already written, rewritten in place: one process for all of them,
+     * where `run` takes one per text. */
+    function runFiles(
+      context: TatrContext,
+      formatter: "oxfmt" | "prettier" | "dprint",
+      files: ReadonlyArray<string>,
+    ) {
+      const cwd = path.dirname(context.configPath);
+
+      switch (formatter) {
+        case "oxfmt": {
+          return Effect.scoped(
+            Effect.flatMap(oxfmtCli(context), (cli) =>
+              runCli(context, formatter, cli, files, cwd, Option.none()),
+            ),
+          );
+        }
+        case "dprint": {
+          return Effect.scoped(
+            Effect.flatMap(dprintCli(context), (cli) =>
+              runCli(context, formatter, cli, ["fmt", ...files], cwd, Option.none()),
+            ),
+          );
+        }
+        case "prettier": {
+          return Effect.forEach(
+            files,
+            (file) =>
+              fs
+                .readFileString(file)
+                .pipe(
+                  Effect.flatMap((text) => runPrettier(context, file, text)),
+                  Effect.flatMap((formatted) => fs.writeFileString(file, formatted)),
+                ),
+            { concurrency: 4, discard: true },
+          );
         }
         default: {
           return unreachable(formatter);
@@ -155,7 +210,21 @@ export class Formatter extends Context.Service<Formatter>()("@tatr/cli/Formatter
       });
     }
 
-    return { format };
+    function formatFiles(context: TatrContext, files: ReadonlyArray<string>) {
+      return Option.match(context.config.formatter, {
+        onNone: () => Effect.void,
+        onSome: (formatter) =>
+          files.length === 0
+            ? Effect.void
+            : runFiles(context, formatter, files).pipe(
+                Effect.asVoid,
+                Effect.catchTag("PlatformError", (err) => invalid(context, err.message)),
+                Effect.catchTag("UnknownError", (err) => invalid(context, `${err.cause}`)),
+              ),
+      });
+    }
+
+    return { format, formatFiles };
   }),
 }) {
   static layer = Layer.effect(this, this.make);

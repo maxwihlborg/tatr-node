@@ -1,4 +1,4 @@
-import { Array, Console, Effect, Layer, Option, Stream, pipe } from "effect";
+import { Array, Console, Effect, Layer, Option, Result, Stream, pipe } from "effect";
 import { Command, Flag } from "effect/cli";
 
 import { queryArgument, statusFlag, tagFlag } from "../common/flags.ts";
@@ -47,20 +47,28 @@ const rewriteTags = Effect.fnUntraced(function* (params: TagMoveCommandParams, r
     program = Stream.filter(program, Query.filter(yield* Query.compileQuery(params.query.value)));
   }
 
-  const written = yield* pipe(
+  const matched = yield* pipe(
     program,
-    Stream.filter((task) => rewrite.moved(task).length > 0),
-    Stream.mapEffect((task) =>
-      Repo.updateInfo(repo, task.id, (info) => ({
-        ...info,
-        tags: rewrite.next(info.tags),
-      })).pipe(Effect.andThen(Console.log(rewrite.report(task.id, rewrite.moved(task))))),
-    ),
-    Stream.runCount,
+    Stream.filterMap((task) => {
+      const moved = rewrite.moved(task);
+      return moved.length > 0 ? Result.succeed({ id: task.id, moved }) : Result.failVoid;
+    }),
+    Stream.runCollect,
   );
 
-  if (written === 0) {
-    yield* Console.log("No task to rewrite");
+  if (matched.length === 0) {
+    return yield* Console.log("No task to rewrite");
+  }
+
+  // All at once, so the formatter runs once and one broken task writes none.
+  yield* Repo.updateMany(
+    repo,
+    matched.map(({ id }) => id),
+    (task) => ({ info: { ...task.info, tags: rewrite.next(task.info.tags) }, body: task.body }),
+  );
+
+  for (const { id, moved } of matched) {
+    yield* Console.log(rewrite.report(id, moved));
   }
 });
 

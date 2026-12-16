@@ -63,6 +63,7 @@ export function memory(
         })),
       watch: Stream.fromPubSub(changes),
       format: (_, text) => Effect.succeed(text),
+      formatStored: () => Effect.void,
       locate: () => Option.none(),
       idOf: () => Option.none(),
       describe: (id) => id,

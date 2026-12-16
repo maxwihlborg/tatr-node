@@ -152,6 +152,37 @@ export const update = Effect.fnUntraced(function* (
   );
 });
 
+/**
+ * Many tasks rewritten, all or none: every one is read before any is written,
+ * so one missing or broken changes nothing. The formatter runs once over the
+ * written files rather than once per task, which means one that fails leaves
+ * the changes written but not formatted.
+ */
+export const updateMany = Effect.fnUntraced(function* (
+  self: Repo,
+  ids: ReadonlyArray<string>,
+  change: (task: TaskWithBody) => { info: TaskInfo; body: string },
+) {
+  const texts = yield* Effect.forEach(ids, (id) =>
+    read(self, id).pipe(
+      Effect.map(change),
+      Effect.flatMap((next) => Codec.encode(self.describe(id), next.info, next.body)),
+    ),
+  );
+
+  yield* Effect.forEach(
+    ids,
+    (id, i) =>
+      Effect.mapError(
+        self.write(id, texts[i]!),
+        (cause) => new TaskWriteError({ file: self.describe(id), cause }),
+      ),
+    { discard: true },
+  );
+
+  yield* self.formatStored(ids);
+});
+
 export function updateInfo(self: Repo, id: string, change: (info: TaskInfo) => TaskInfo) {
   return update(self, id, (task) => ({ info: change(task.info), body: task.body }));
 }

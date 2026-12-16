@@ -269,7 +269,7 @@ export class RemoveTasks extends Command.Service<RemoveTasks>()("TaskBrowser/Rem
   );
 }
 
-/** One command line change applied to every task it targets, in turn. */
+/** One command line change applied to every task it targets, in one call. */
 export class ApplyChange extends Command.Service<ApplyChange>()("TaskBrowser/ApplyChange", {
   args: {
     view: ViewQuery,
@@ -288,7 +288,7 @@ export class ApplyChange extends Command.Service<ApplyChange>()("TaskBrowser/App
 
       return ({ view, ids, done, ...patch }) =>
         Effect.gen(function* () {
-          yield* Effect.forEach(ids, (id) => tatr.change(id, patch), { discard: true });
+          yield* tatr.changeMany(ids, patch);
           return TaskViewMessage.Applied({ segments: yield* tatr.view(view), done });
         }).pipe(
           Effect.catchTags({

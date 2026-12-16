@@ -440,6 +440,54 @@ describe("rpc", () => {
     ),
   );
 
+  it.effect("changes many tasks in one call", () =>
+    run(
+      Effect.gen(function* () {
+        const { client } = yield* clientInRepo();
+        const a = yield* client.Create({ title: "a", tags: ["one"], body: "keep me" });
+        const b = yield* client.Create({ title: "b", tags: ["one", "two"] });
+
+        const { updated } = yield* client.UpdateMany({
+          ids: [a.id, b.id],
+          addTags: ["three"],
+          removeTags: ["one"],
+          priority: 10,
+          closed: true,
+        });
+
+        const after = yield* Effect.forEach([a, b], ({ id }) => client.Get({ id }));
+
+        expect(updated).toEqual([a.id, b.id]);
+        expect(after.map((task) => task.info)).toEqual([
+          { title: "a", priority: 10, tags: ["three"], closed: true },
+          { title: "b", priority: 10, tags: ["two", "three"], closed: true },
+        ]);
+        expect(after[0]!.body.trim()).toBe("keep me");
+      }),
+    ),
+  );
+
+  it.effect("changes none of many when one is missing or broken", () =>
+    run(
+      Effect.gen(function* () {
+        const { client, repo } = yield* clientInRepo();
+        const { id } = yield* client.Create({ title: "a", tags: ["one"] });
+        yield* repo.write("DABPE001081G8", "no front matter\n");
+
+        const missing = yield* Effect.flip(
+          client.UpdateMany({ ids: [id, "DABPE00ZZZZZZ"], addTags: ["two"] }),
+        );
+        const broken = yield* Effect.flip(
+          client.UpdateMany({ ids: [id, "DABPE001081G8"], addTags: ["two"] }),
+        );
+
+        expect(missing._tag).toBe("TaskNotFound");
+        expect(broken._tag).toBe("TaskParseError");
+        expect((yield* client.Get({ id })).info.tags).toEqual(["one"]);
+      }),
+    ),
+  );
+
   it.effect("names an id with no file as TaskNotFound", () =>
     run(
       Effect.gen(function* () {

@@ -49,6 +49,9 @@ export class TuiDraftConfig extends Schema.Opaque<TuiDraftConfig>()(
     ...rest
   }: TuiDraftConfig): Effect.Effect<string, EncodingError.EncodingError> {
     function print(key: string, value: string | number) {
+      if (Predicate.isNumber(value)) {
+        return Result.map(Yaml.stringify({ [key]: value }), (n) => n.trimEnd());
+      }
       const str = String(value).trim();
       if (Str.isEmpty(str)) {
         return Result.succeed(`${key}:`);
