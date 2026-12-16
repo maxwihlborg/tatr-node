@@ -60,17 +60,22 @@ export const approve = pipe(
               }),
             );
 
-      // A one time password goes stale in seconds, so each approval asks again.
+      // A one time password goes stale in seconds, so each approval asks again,
+      // with the last one filled in for when it is still good.
+      let last: string | undefined;
+
       for (const { item, app } of chosen) {
         const otp = yield* Prompt.run(
           Prompt.String({
             message: `One time password to approve ${item.packageName}@${item.version}`,
+            default: last,
             validate: (value) =>
               /^\d{6}$/.test(value.trim())
                 ? Effect.succeed(value.trim())
                 : Effect.fail("Six digits"),
           }),
         );
+        last = otp;
 
         const exitCode = yield* spawner.exitCode(
           ChildProcess.make("npm", ["stage", "approve", item.id, "--otp", otp], {
