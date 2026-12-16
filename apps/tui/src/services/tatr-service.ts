@@ -32,9 +32,9 @@ export class TatrService extends Context.Service<TatrService>()("@tatr/tui/TatrS
             config["tui"] ?? {},
             Schema.decodeUnknownEffect(TuiConfig),
             Effect.mapError((cause) => new TuiConfigError({ reason: cause.message })),
-            Effect.flatMap(({ preview, views }) =>
+            Effect.flatMap(({ views, ...rest }) =>
               Result.match(resolveViews(views), {
-                onSuccess: (views) => Effect.succeed({ preview, views }),
+                onSuccess: (views) => Effect.succeed({ ...rest, views }),
                 onFailure: (reason) => Effect.fail(new TuiConfigError({ reason })),
               }),
             ),

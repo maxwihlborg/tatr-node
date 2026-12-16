@@ -9,6 +9,8 @@ autoTags:
   plugin: nvim
 tui:
   preview: bottom
+  draft:
+    tags: scope
   views:
     - name: Tasks
       status: open

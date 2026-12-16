@@ -3,7 +3,7 @@ import { Segments, TaskDetail, ViewQuery } from "@tatr-node/contract";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command, Component, Renderer, UiSchema } from "effect/ui";
 
-import { PreviewPlacement } from "../../schema.ts";
+import { PreviewPlacement, TuiDraftConfig } from "../../schema.ts";
 import { Editor, TatrService, Terminal } from "../../services/index.ts";
 import { registerCodeStyles } from "../theme.ts";
 import { scrollMargin } from "./layout.ts";
@@ -138,7 +138,10 @@ export class LoadPreview extends Command.Service<LoadPreview>()("TaskBrowser/Loa
 const failed = (err: { readonly message: string }) =>
   Effect.succeed(TaskBrowserMessage.Failed({ message: err.message }));
 
-const draftTemplate = "---\ntitle:\npriority: 50\ntags:\n---\n";
+// Tags joined the way the cli writes them, so a draft reads like a saved task.
+function draftTemplate(matter: string) {
+  return `---\n${matter}\n---\n\n`;
+}
 
 /**
  * A new task written in `$EDITOR`: a draft in a temporary file, which the cli
@@ -157,13 +160,17 @@ export class CreateTask extends Command.Service<CreateTask>()("TaskBrowser/Creat
 
       return () =>
         Effect.gen(function* () {
+          const matter = yield* Effect.flatMap(tatr.config, ({ draft }) =>
+            TuiDraftConfig.intoMatter(draft),
+          );
+          const draft = draftTemplate(matter);
           const file = yield* fs.makeTempFileScoped({ prefix: "tatr-", suffix: ".md" });
-          yield* fs.writeFileString(file, draftTemplate);
+          yield* fs.writeFileString(file, draft);
           yield* terminal.suspended(editor.open(file));
 
           const text = yield* fs.readFileString(file);
 
-          if (text.trim() === draftTemplate.trim()) {
+          if (text.trim() === draft.trim()) {
             return TaskBrowserMessage.SaveCancelled();
           }
 

@@ -129,6 +129,23 @@ says (right when left out). `p` and `P` move it, and pressing the one it is
 already at hides it. Below 100 columns, or with the preview hidden, it takes the
 whole screen instead.
 
+## Drafts
+
+`c` opens a draft of the front matter in `$EDITOR`, and `draft` in the `tui`
+section says what it starts with. `title`, `tags` and `priority` are filled in,
+and any other key is carried into the draft as it is:
+
+```yaml
+tui:
+  draft:
+    tags: scope, bug # or [scope, bug]
+    priority: 30
+    estimate: S
+```
+
+Left out, the draft has an empty `title` and `tags` and a `priority` of 50.
+Closing the editor on a draft left as it was creates nothing.
+
 ## License
 
 MIT, see
