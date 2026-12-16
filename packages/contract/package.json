@@ -1,6 +1,6 @@
 {
   "name": "@tatr-node/contract",
-  "version": "1.7.2",
+  "version": "1.8.0",
   "description": "The rpc contract between tatr and its front ends",
   "license": "MIT",
   "author": "Max Wihlborg",
