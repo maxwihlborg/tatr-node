@@ -1,4 +1,4 @@
-import { Effect, Option, Schema, SchemaTransformation } from "effect";
+import { Effect, type Option, Schema, SchemaTransformation } from "effect";
 
 /** The same charset the query DSL reads after its `.`, `:` or `@`, so a tag that
  * lands here is one a query can name. Checked past the trim and the lowercase,

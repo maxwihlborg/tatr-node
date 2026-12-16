@@ -8,7 +8,7 @@ import {
   String as Str,
   Record as Rec,
 } from "effect";
-import { Yaml } from "effect/encoding";
+import { type EncodingError, Yaml } from "effect/encoding";
 
 /** Where the preview sits beside the list when there is room for both. */
 export const PreviewPlacement = Schema.Literals(["hidden", "right", "bottom"]);
@@ -42,13 +42,18 @@ export class TuiDraftConfig extends Schema.Opaque<TuiDraftConfig>()(
     [Schema.Record(Schema.String, Schema.Unknown)],
   ),
 ) {
-  static intoMatter({ title, tags, priority, ...rest }: TuiDraftConfig) {
+  static intoMatter({
+    title,
+    tags,
+    priority,
+    ...rest
+  }: TuiDraftConfig): Effect.Effect<string, EncodingError.EncodingError> {
     function print(key: string, value: string | number) {
       const str = String(value).trim();
       if (Str.isEmpty(str)) {
         return Result.succeed(`${key}:`);
       }
-      return Result.map(Yaml.stringify({ [key]: str.trim() }), (n) => n.trimEnd());
+      return Result.map(Yaml.stringify({ [key]: str }), (n) => n.trimEnd());
     }
 
     return Effect.fromResult(

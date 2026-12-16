@@ -11,7 +11,7 @@ import type {
   HoverParams,
   ReferenceParams,
 } from "vscode-languageserver-protocol";
-import { TextDocumentIdentifier } from "vscode-languageserver-protocol";
+import type { TextDocumentIdentifier } from "vscode-languageserver-protocol";
 import { TextDocument, type DocumentUri } from "vscode-languageserver-textdocument";
 
 import * as Codec from "../lib/codec.ts";
@@ -30,7 +30,7 @@ import {
   InitializeParams,
   InitializeResult,
   Location,
-  Position,
+  type Position,
   PositionRange,
 } from "./schema.ts";
 

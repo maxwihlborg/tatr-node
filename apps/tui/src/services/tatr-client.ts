@@ -1,5 +1,5 @@
 import { contractVersion, isCompatible, TatrRpcs } from "@tatr-node/contract";
-import { Context, Data, Effect, Layer, Option, PlatformError } from "effect";
+import { Context, Data, Effect, Layer, Option, type PlatformError } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { RpcClient } from "effect/rpc";
 import { Socket } from "effect/socket";

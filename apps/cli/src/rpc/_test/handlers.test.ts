@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { contractVersion, type Segments, TatrRpcs, type ViewQuery } from "@tatr-node/contract";
-import { Effect, Fiber, FileSystem, Layer, Option, Path, Scope, Stream } from "effect";
+import { Effect, Fiber, FileSystem, Layer, Option, type Path, type Scope, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 
 import { shortestUniqueSuffixes } from "../../lib/abbrev.ts";

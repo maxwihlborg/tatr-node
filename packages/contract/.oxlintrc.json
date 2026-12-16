@@ -4,7 +4,9 @@
   "categories": {
     "correctness": "error"
   },
-  "rules": {},
+  "rules": {
+    "typescript/consistent-type-imports": "error"
+  },
   "env": {
     "builtin": true
   }

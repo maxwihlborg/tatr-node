@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { type Option, Schema } from "effect";
 
 import { TaskWithBody, type Task } from "../schema.ts";
 
