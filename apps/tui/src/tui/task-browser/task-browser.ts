@@ -173,10 +173,9 @@ export const TaskBrowser = OpenTui.component({
         message: TaskBrowserMessage.ChoseView({ index }),
       })),
       { key: "return", message: TaskBrowserMessage.PressedOpen() },
-      { key: "l", message: TaskBrowserMessage.PressedOpen() },
       // Also from inside the command line, which is otherwise left to type in.
       { key: "escape", whileTyping: true, message: TaskBrowserMessage.Escaped() },
-      { key: "h", message: TaskBrowserMessage.PressedBack() },
+      { key: "backspace", message: TaskBrowserMessage.PressedBack() },
       { key: "p", shift: false, message: TaskBrowserMessage.Placed({ at: "right" }) },
       { key: "p", shift: true, message: TaskBrowserMessage.Placed({ at: "bottom" }) },
       { key: "c", message: TaskBrowserMessage.RequestedCreate() },

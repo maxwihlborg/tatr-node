@@ -246,6 +246,8 @@ export const TaskView = OpenTui.component({
       { key: "[", message: TaskViewMessage.Moved({ to: "previousSegment" }) },
       { key: "}", message: TaskViewMessage.Moved({ to: "nextSegment" }) },
       { key: "{", message: TaskViewMessage.Moved({ to: "previousSegment" }) },
+      { key: "l", shift: false, message: TaskViewMessage.Moved({ to: "nextSegment" }) },
+      { key: "h", shift: false, message: TaskViewMessage.Moved({ to: "previousSegment" }) },
       { key: "v", shift: false, message: TaskViewMessage.ToggledVisual() },
       { key: "v", shift: true, message: TaskViewMessage.SelectedSegment() },
       { key: "space", message: TaskViewMessage.ToggledMark() },
